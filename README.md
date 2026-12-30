@@ -25,6 +25,7 @@ files, and the voices travel directly between browsers.
 ```sh
 npm install
 npm run dev     # local server
+npm run lan     # HTTPS on port 4173 for other devices on your network
 npm test        # unit tests
 npm run build
 npm run e2e     # a real call between Chromium and Firefox over the public relays
