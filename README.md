@@ -1,0 +1,36 @@
+# Ribbit Radio
+
+Voice chat for a D&D party, in the browser. Start a session, share its four words
+(`grumpy-owlbear-hoards-turnips`), and talk. There is no server of ours: GitHub Pages serves static
+files, and the voices travel directly between browsers.
+
+## How it works
+
+- `src/code.ts` makes and checks session codes, and stretches a code into a room ID and password.
+- `src/session.ts` finds the other browsers through public Nostr relays, using
+  [Trystero](https://github.com/dmotz/trystero), and sends voice and messages. Nothing else imports Trystero.
+- `src/audio.ts` runs the mic and incoming voices through Web Audio. Each listener gets their own
+  stream, so audio can be limited to chosen people.
+- `src/pond.ts` and `src/main.ts` are the page.
+
+## Good to know
+
+- Everyone connects to everyone, which suits groups of up to about 9.
+- Some strict networks and VPNs block direct connections. There is no TURN relay to fall back on.
+- People in a session can see each other's IP addresses. Anyone with the code can join.
+- Headphones avoid echo.
+
+## Development
+
+```sh
+npm install
+npm run dev     # local server
+npm test        # unit tests
+npm run build
+npm run e2e     # a real call between Chromium and Firefox over the public relays
+```
+
+`npm run e2e` needs a build first, and both browsers on your `PATH` or in `CHROMIUM` and `FIREFOX`.
+On NixOS: `nix shell nixpkgs#chromium -c npm run e2e`.
+
+Pushing to `main` tests, builds and deploys the site.

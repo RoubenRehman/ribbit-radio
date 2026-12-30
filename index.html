@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Voice chat for your D&amp;D party. Share four words and start talking." />
+    <meta name="theme-color" content="#12302d" />
+    <title>Ribbit Radio</title>
+    <link rel="icon" href="./frog.svg" type="image/svg+xml" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Ribbit Radio</h1>
+
+      <section id="lobby">
+        <p class="intro">Voice chat for your party. Start a session, share its four words, and talk.</p>
+
+        <label for="name">Your name</label>
+        <input id="name" autocomplete="nickname" maxlength="24" placeholder="Name or character" />
+
+        <button id="create" class="primary" type="button">New session</button>
+
+        <form id="join" novalidate>
+          <label for="code">Have a code?</label>
+          <div class="row">
+            <input id="code" list="completions" autocomplete="off" autocapitalize="none" spellcheck="false"
+              placeholder="grumpy-owlbear-hoards-turnips" aria-describedby="lobby-error" />
+            <button type="submit">Join</button>
+          </div>
+          <datalist id="completions"></datalist>
+        </form>
+
+        <p id="lobby-status" role="status"></p>
+        <p id="lobby-error" class="error" role="alert"></p>
+      </section>
+
+      <section id="room" hidden>
+        <div class="code">
+          <h2 id="room-code"></h2>
+          <button id="copy" type="button">Copy link</button>
+        </div>
+
+        <div id="notices" role="alert"></div>
+        <p id="room-status" role="status"></p>
+        <ul id="pond" aria-label="People in this session"></ul>
+
+        <div class="controls">
+          <button id="mute" class="primary" type="button">Mute</button>
+          <div class="mic">
+            <label for="mic">Microphone</label>
+            <select id="mic"></select>
+          </div>
+          <button id="leave" type="button">Leave</button>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
