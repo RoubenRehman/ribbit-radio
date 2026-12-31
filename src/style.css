@@ -144,6 +144,25 @@ dialog::backdrop { background: rgb(6 20 18 / 0.7); }
 dialog h2 { margin: 0 0 0.5rem; font-size: 1.4rem; line-height: 1.2; overflow-wrap: anywhere; }
 dialog .row { justify-content: flex-end; margin-top: 1.5rem; }
 
+#music { max-width: 48rem; margin-bottom: 2rem; }
+#music h2 { margin: 0 0 0.5rem; font-size: 1.4rem; line-height: 1.2; }
+#track-status { margin-top: 0.4rem; color: var(--clay); }
+#music-options { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0.75rem 0; }
+#music-options label { margin: 0; }
+#music-options input { flex: 1; min-width: 7rem; padding: 0; border: 0; background: none; accent-color: var(--moss); }
+#player { width: 320px; max-width: 100%; margin-bottom: 0.75rem; }
+#player iframe { display: block; max-width: 100%; border: 0; border-radius: 8px; }
+/* Still there and playing, just not visible. */
+#player[inert] { height: 0; margin: 0; overflow: hidden; opacity: 0; }
+#tracks { list-style: none; margin: 0; padding: 0; }
+#tracks li { display: flex; align-items: center; gap: 0.75rem; padding: 0.4rem; border-radius: 8px; }
+#tracks li + li { margin-top: 0.25rem; }
+#tracks .playing { background: var(--water); }
+#tracks img { flex: none; width: 6rem; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; background: var(--water); }
+#tracks .title { flex: 1; min-width: 0; line-height: 1.25; overflow-wrap: anywhere; }
+#tracks .playing .title { color: var(--moss); font-weight: 700; }
+#tracks button { min-height: 2.25rem; padding: 0.2rem 0.6rem; font-size: 0.9rem; }
+
 .controls {
   position: sticky;
   bottom: 0;
@@ -166,6 +185,9 @@ dialog .row { justify-content: flex-end; margin-top: 1.5rem; }
 #mute { min-width: 6.5rem; }
 
 @media (max-width: 30rem) {
+  #tracks li { flex-wrap: wrap; }
+  #tracks .title { flex-basis: calc(100% - 7rem); }
+  #tracks button { flex: 1; }
   #code { grid-template-columns: 1fr auto 1fr auto; }
   #pond { grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr)); gap: 1rem; }
   #pond li button { padding-inline: 0.3rem; font-size: 0.85rem; }
@@ -175,4 +197,10 @@ dialog .row { justify-content: flex-end; margin-top: 1.5rem; }
 
 @media (prefers-reduced-motion: reduce) {
   #pond li, #pond svg { transition: none; }
+}
+
+@media (min-width: 64rem) {
+  #stage { display: flex; align-items: flex-start; gap: 2.5rem; }
+  #pond { flex: 1; min-width: 0; }
+  #music { flex: 0 0 25rem; margin-top: 1rem; }
 }

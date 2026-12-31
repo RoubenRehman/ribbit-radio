@@ -39,6 +39,13 @@ export type Channel<T> = {
   onMessage(handler: (data: T, from: string) => void): () => void
 }
 
+/** A value everyone holds a copy of. It lasts as long as someone is in the room. */
+export type Shared<T> = {
+  get(): T | null
+  set(change: (before: T | null) => T | null): Promise<void>
+  onChange(handler: () => void): void
+}
+
 export type Session = {
   myId: Promise<string>
   setProfile(profile: Profile): void
@@ -46,6 +53,10 @@ export type Session = {
   /** Sends the camera to everyone, including people who join later. `null` stops it. */
   setVideo(track: MediaStreamTrack | null): Promise<void>
   channel<T extends Json>(name: string): Channel<T>
+  shared<T extends Json>(name: string, isValid: (value: unknown) => value is T): Shared<T>
+  /** How many milliseconds that person's clock is ahead of ours. */
+  clockOffset(id: string): Promise<number>
+  isAccompanied(): boolean
   leave(): Promise<void>
 }
 
@@ -125,6 +136,9 @@ export function joinSession(keys: RoomKeys, profile: Profile, events: SessionEve
 
   voiceRequest.onMessage((_, {userId}) => peer(userId).asked.resolve())
 
+  const clock = room.makeAction<null, number>('clock', {kind: 'request'})
+  clock.onRequest(() => Date.now())
+
   const profiles = room.makeUserState<Profile | null>('profile', null, {
     validate: next => next === null || isProfile(next)
   })
@@ -188,6 +202,29 @@ export function joinSession(keys: RoomKeys, profile: Profile, events: SessionEve
         onMessage: handler => action.onMessage((data, {userId}) => handler(data as T, userId))
       }
     },
+    shared<T extends Json>(name: string, isValid: (value: unknown) => value is T): Shared<T> {
+      const state = room.makeState<Json>(name, null, {
+        maxBytes: 65536, // The most Trystero allows, enough for about 500 tracks.
+        validate: next => next === null || isValid(next)
+      })
+      return {
+        get: () => state.get() as T | null,
+        set: change => state.set(before => change(before as T | null)),
+        onChange: handler => void state.onChange(handler)
+      }
+    },
+    async clockOffset(id) {
+      let best = {trip: Infinity, offset: 0}
+      for (let i = 0; i < 5; i++) {
+        const sent = Date.now()
+        const theirs = await clock.request(null, {target: id, timeoutMs: 3000})
+        const trip = Date.now() - sent
+        // The quickest round trip leaves the least room for error.
+        if (trip < best.trip) best = {trip, offset: theirs - (sent + trip / 2)}
+      }
+      return best.offset
+    },
+    isAccompanied: () => Object.keys(room.getUsers()).length > 0,
     leave: () => room.leave()
   }
 }

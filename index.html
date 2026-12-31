@@ -51,7 +51,28 @@
 
         <div id="notices" role="alert"></div>
         <p id="room-status" role="status"></p>
-        <ul id="pond" aria-label="People in this session"></ul>
+        <div id="stage">
+          <ul id="pond" aria-label="People in this session"></ul>
+
+          <section id="music" aria-labelledby="music-title" hidden>
+            <h2 id="music-title">Music</h2>
+            <form id="add-track" novalidate>
+              <label for="track-link">YouTube links</label>
+              <div class="row">
+                <input id="track-link" autocomplete="off" placeholder="https://youtu.be/…" aria-describedby="track-status" />
+                <button type="submit">Add</button>
+              </div>
+            </form>
+            <p id="track-status" role="status"></p>
+            <div id="music-options">
+              <label for="music-volume">Music volume, only for you</label>
+              <input id="music-volume" type="range" min="0" max="100" />
+              <button id="toggle-player" type="button">Show video</button>
+            </div>
+            <div id="player"></div>
+            <ol id="tracks"></ol>
+          </section>
+        </div>
 
         <div class="controls">
           <p id="whisper-status" role="status"></p>

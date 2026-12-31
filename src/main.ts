@@ -6,6 +6,7 @@ import {VoiceEngine, describeMicError} from './audio'
 import {describeCameraError, openCamera} from './camera'
 import {deriveRoomKeys, generateCode, parseCode, splitCode} from './code'
 import {masterOf} from './master'
+import {Music} from './music'
 import {Pond} from './pond'
 import {MAX_REVERB, joinSession, type Channel, type Profile, type Session} from './session'
 
@@ -57,6 +58,7 @@ type Call = {
   camera: MediaStream | null
   whisperTo: string | null
   whispers: Channel<{on: boolean}>
+  music: Music | null
 }
 let call: Call | null = null
 let entering = false
@@ -120,6 +122,7 @@ function refreshMaster(): void {
   masterControls.hidden = !isMe
   godButton.setAttribute('aria-pressed', String(god))
   const candidate = handOverDialog.dataset.to
+  call.music?.refresh()
   if (handOverDialog.open && !(isMe && candidate && others.has(candidate))) handOverDialog.close('cancel')
 }
 
@@ -304,9 +307,18 @@ async function enter(code: string, isNew: boolean): Promise<void> {
       lastSpoke: 0,
       camera: null,
       whisperTo: null,
-      whispers
+      whispers,
+      music: null
     }
     call = joined
+    joined.music = new Music({
+      code,
+      session,
+      myId: () => joined.myId,
+      isMaster: () => joined.myId !== '' && joined.master === joined.myId,
+      isHere: id => joined.others.has(id),
+      notify: setNotice
+    })
     joined.myId = await session.myId
     refreshMaster()
     setTimeout(() => {

@@ -9,7 +9,7 @@ const onPath = name =>
 export const chromium = (args = []) =>
   puppeteer.launch({
     executablePath: process.env.CHROMIUM ?? onPath('chromium'),
-    args: ['--use-fake-device-for-media-stream', '--autoplay-policy=user-gesture-required', ...args]
+    args: ['--use-fake-device-for-media-stream', '--autoplay-policy=document-user-activation-required', ...args]
   })
 
 export const allowMic = '--use-fake-ui-for-media-stream'
