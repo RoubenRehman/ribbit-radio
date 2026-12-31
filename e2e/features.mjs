@@ -98,6 +98,29 @@ try {
   await pause(1000)
   check('switching microphones keeps the voice', (await all([hears(bo, 'Ana'), hears(cy, 'Ana')])) && (await peak(bo, 'Ana')) > 0)
 
+  await press(ana, 'Bo', '.whisper')
+  const rename = async (text, key) => {
+    await bo.click('#pond .rename')
+    await bo.keyboard.type(text)
+    if (key) await bo.keyboard.press(key)
+    else await bo.click('#room-code')
+  }
+  const called = name => all([ana, bo, cy].map(page => until(page, `!!${row(name)}`)))
+  await rename('Bobbin', 'Enter')
+  check('a new name reaches everyone', await called('Bobbin'))
+  check('also in the whisper notice', await until(ana, `document.querySelector('#whisper-status').textContent.includes('only Bobbin')`))
+  await rename('Nope', 'Escape')
+  check('Escape keeps the old name', await called('Bobbin'))
+  await bo.click('#pond .rename')
+  await bo.keyboard.press('Backspace')
+  if (shots) await bo.screenshot({path: `${shots}/rename.png`})
+  await bo.keyboard.press('Enter')
+  check('an empty name becomes a random one', await until(ana, `document.querySelectorAll('#pond li').length === 3 && !${row('Bobbin')} && !document.querySelector('#pond').textContent.includes('Unnamed')`))
+  await rename('Bo')
+  check('clicking elsewhere saves it too', await called('Bo'))
+  check('the new name is remembered', (await bo.evaluate(() => localStorage.getItem('ribbit-radio.name'))) === 'Bo')
+  await press(ana, 'Bo', '.whisper')
+
   // All at once, because simultaneous changes are what used to break connections.
   await Promise.all([ana, bo, cy].map(page => page.click('#camera')))
   check('everyone sees everyone’s camera', await all(everyone.map(([page, name]) => watches(page, name))))

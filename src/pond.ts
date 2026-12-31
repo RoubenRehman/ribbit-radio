@@ -1,6 +1,6 @@
 import {SPEAKING} from './audio'
 import {createButton} from './dom'
-import type {Profile} from './session'
+import {MAX_NAME, type Profile} from './session'
 
 const skins = ['#8fbf4d', '#e0a03a', '#5fae93', '#d9714e', '#b9b045', '#7fa6cf']
 
@@ -29,7 +29,7 @@ type Row = {
   whispers: boolean
 }
 
-type Actions = {onWhisper(id: string): void; onHandOver(id: string): void}
+type Actions = {onWhisper(id: string): void; onHandOver(id: string): void; onRename(name: string): void}
 
 /** One frog per person. Its throat swells while they speak. */
 export class Pond {
@@ -59,8 +59,10 @@ export class Pond {
     // Its size stays 0 until the first picture arrives. Until then the frog stays.
     for (const event of ['loadeddata', 'resize']) video.addEventListener(event, () => this.showVideo(id))
     item.append(video, name, state)
-    if (isYou) item.dataset.you = ''
-    else {
+    if (isYou) {
+      item.dataset.you = ''
+      item.append(this.createRename(id, name))
+    } else {
       const whisper = createButton('Whisper', 'whisper', () => this.actions.onWhisper(id))
       whisper.setAttribute('aria-pressed', 'false')
       item.append(whisper, createButton('Make master', 'hand-over', () => this.actions.onHandOver(id)))
@@ -135,6 +137,41 @@ export class Pond {
 
   clear(): void {
     for (const id of this.ids) this.remove(id)
+  }
+
+  /** A button that turns your name into a text field. */
+  private createRename(id: string, name: HTMLElement): HTMLButtonElement {
+    const input = document.createElement('input')
+    input.maxLength = MAX_NAME
+    input.autocomplete = 'off'
+    input.setAttribute('aria-label', 'Your name')
+    let editing = false
+    const button = createButton('Change name', 'rename', () => {
+      editing = true
+      input.value = this.nameOf(id)
+      name.replaceWith(input)
+      button.hidden = true
+      input.focus()
+      input.select()
+    })
+    const finish = (save: boolean) => {
+      if (!editing) return
+      editing = false // Removing the field can trigger another blur.
+      const hadFocus = document.activeElement === input
+      button.hidden = false
+      const text = input.value.trim()
+      input.replaceWith(name)
+      if (hadFocus) button.focus()
+      if (save && text !== this.nameOf(id)) this.actions.onRename(text)
+    }
+    input.addEventListener('blur', () => finish(true))
+    input.addEventListener('keydown', event => {
+      // Enter also confirms a suggestion while typing in some languages.
+      if (event.isComposing || !['Enter', 'Escape'].includes(event.key)) return
+      event.preventDefault() // Otherwise Enter also presses the button, which has the focus by then.
+      finish(event.key === 'Enter')
+    })
+    return button
   }
 
   private showVideo(id: string): void {

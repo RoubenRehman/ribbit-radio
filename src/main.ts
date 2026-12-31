@@ -41,7 +41,7 @@ const DEFAULT_REVERB = 2.5
 const GOD_SILENCE_MS = 5000
 /** How long someone who joined by code waits for others before assuming they are first. */
 const ALONE_MS = 6000
-const pond = new Pond($<HTMLUListElement>('pond'), {onWhisper: toggleWhisper, onHandOver: askHandOver})
+const pond = new Pond($<HTMLUListElement>('pond'), {onWhisper: toggleWhisper, onHandOver: askHandOver, onRename: rename})
 
 type Call = {
   code: string
@@ -152,10 +152,15 @@ function setWhisper(to: string | null): void {
   call.whisperTo = to
   voice.setWhisper(to)
   pond.setWhisperTarget(to)
-  whisperStatus.textContent = to ? `Whispering: only ${pond.nameOf(to)} can hear you.` : ''
+  showWhisper()
   // Only the person concerned is told. Nobody else can tell that you are whispering.
   if (before && call.others.has(before)) whispers.send({on: false}, [before]).catch(console.warn)
   if (to) whispers.send({on: true}, [to]).catch(console.warn)
+}
+
+function showWhisper(): void {
+  const to = call?.whisperTo
+  whisperStatus.textContent = to ? `Whispering: only ${pond.nameOf(to)} can hear you.` : ''
 }
 
 function toggleWhisper(id: string): void {
@@ -223,6 +228,13 @@ function watchSilence(): void {
   if (!call?.profile.god) return
   if (call.voice.isSpeaking) call.lastSpoke = Date.now()
   else if (Date.now() - call.lastSpoke >= GOD_SILENCE_MS) publish({god: false})
+}
+
+/** An empty name gets you a random one. */
+function rename(name: string): void {
+  nameInput.value = name
+  localStorage.setItem(NAME_KEY, name)
+  publish({name: name || randomName()})
 }
 
 /** Kept per tab, so that reloading doesn't turn you into someone else. */
@@ -295,6 +307,7 @@ async function enter(code: string, isNew: boolean): Promise<void> {
       },
       onProfile(id, next) {
         pond.update(id, next)
+        if (call?.whisperTo === id) showWhisper()
         if (!call || !pond.ids.includes(id)) return
         call.others.set(id, next)
         call.latestTerm = Math.max(call.latestTerm, next.term)
