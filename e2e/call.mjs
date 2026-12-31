@@ -116,6 +116,22 @@ try {
   await ana.click('#join button')
   check('creator gets back in with the same code', await all([count(ana, 3), hears(bo, 'Ana')]))
 
+  await noMic.close()
+  const guest = await browsers[1].newPage()
+  await guest.goto(`${url}#${code}`)
+  await guest.evaluate(() => localStorage.removeItem('ribbit-radio.name'))
+  await guest.reload()
+  await guest.click('#join button')
+  await guest.waitForSelector('#room:not([hidden])')
+  const nameless = await guest.$eval('#pond [data-you] .name', el => el.textContent.replace(' (you)', ''))
+  check(`someone without a name gets one (${nameless})`, /^[A-Z][a-z]+ [A-Z][a-z]+$/.test(nameless) && nameless !== 'Unnamed frog' && (await sees(ana, nameless)))
+  await guest.reload()
+  await guest.click('#join button')
+  await guest.waitForSelector('#room:not([hidden])')
+  check('and keeps it after reloading', (await guest.$eval('#pond [data-you] .name', el => el.textContent)) === `${nameless} (you)`)
+  await guest.close()
+  await count(ana, 3)
+
   await bo.close()
   check('closing a tab removes that person', await count(ana, 2))
 } catch (error) {

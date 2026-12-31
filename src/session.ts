@@ -6,7 +6,7 @@ import type {Claim} from './master'
 // The only file that knows about Trystero.
 
 const APP_ID = 'ribbit.frogpond.top'
-export const MAX_NAME = 24
+export const MAX_NAME = 32
 
 export type Profile = Claim & {
   name: string

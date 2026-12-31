@@ -6,11 +6,14 @@ export type ParsedCode = {ok: true; code: string} | {ok: false; reason: string}
 
 export type RoomKeys = {roomId: string; password: string}
 
-export function generateCode(): string {
-  const picks = crypto.getRandomValues(new Uint16Array(lists.length))
-  // 65536 is a multiple of 512, so the remainder is unbiased.
-  return lists.map((list, i) => list[picks[i]! % list.length]).join('-')
-}
+// 65536 is a multiple of 512, so the remainder is unbiased.
+const pick = (list: readonly string[]) => list[crypto.getRandomValues(new Uint16Array(1))[0]! % list.length]!
+
+export const generateCode = () => lists.map(pick).join('-')
+
+/** A name for people who didn't enter one, like "Grumpy Owlbear". */
+export const generateName = () =>
+  [adjectives, creatures].map(pick).map(word => word[0]!.toUpperCase() + word.slice(1)).join(' ')
 
 /** The words of a code, however they are separated. Also takes a whole session link. */
 export function splitCode(input: string): string[] {

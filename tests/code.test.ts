@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest'
-import {deriveRoomKeys, generateCode, lists, parseCode, splitCode} from '../src/code'
+import {deriveRoomKeys, generateCode, generateName, lists, parseCode, splitCode} from '../src/code'
+import {MAX_NAME} from '../src/session'
 
 describe('word lists', () => {
   it.each(lists.map((list, i) => [i, list] as const))('list %i has 512 unique plain words', (_, list) => {
@@ -31,6 +32,15 @@ describe('session codes', () => {
 
   it.each(['', '   ', 'grumpy-owlbear', 'grumpy-owlbear-hoards-turnips-turnips'])('rejects %j', input => {
     expect(parseCode(input).ok).toBe(false)
+  })
+})
+
+describe('random names', () => {
+  it('are an adjective and a creature', () => expect(generateName()).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+$/))
+
+  it('always fit into a name', () => {
+    const longest = (list: readonly string[]) => Math.max(...list.map(word => word.length))
+    expect(longest(lists[0]) + 1 + longest(lists[1])).toBeLessThanOrEqual(MAX_NAME)
   })
 })
 

@@ -4,7 +4,7 @@ import '@fontsource/alegreya-sans/latin-700.css'
 import './style.css'
 import {VoiceEngine, describeMicError} from './audio'
 import {describeCameraError, openCamera} from './camera'
-import {deriveRoomKeys, generateCode, parseCode, splitCode} from './code'
+import {deriveRoomKeys, generateCode, generateName, parseCode, splitCode} from './code'
 import {CodeBoxes} from './code-boxes'
 import {Dice, firstSkin} from './dice'
 import {$} from './dom'
@@ -35,6 +35,7 @@ const micSelect = $<HTMLSelectElement>('mic')
 
 const YOU = 'you'
 const NAME_KEY = 'ribbit-radio.name'
+const RANDOM_NAME_KEY = 'ribbit-radio.random-name'
 const REVERB_KEY = 'ribbit-radio.reverb'
 const DEFAULT_REVERB = 2.5
 const GOD_SILENCE_MS = 5000
@@ -224,6 +225,13 @@ function watchSilence(): void {
   else if (Date.now() - call.lastSpoke >= GOD_SILENCE_MS) publish({god: false})
 }
 
+/** Kept per tab, so that reloading doesn't turn you into someone else. */
+function randomName(): string {
+  const name = sessionStorage.getItem(RANDOM_NAME_KEY) ?? generateName()
+  sessionStorage.setItem(RANDOM_NAME_KEY, name)
+  return name
+}
+
 function sendVoice(session: Session, voice: VoiceEngine, id: string): void {
   session.sendVoice(id, () => voice.trackFor(id)).catch(error => console.warn('[voice]', error))
 }
@@ -244,7 +252,7 @@ async function enter(code: string, isNew: boolean): Promise<void> {
     ])
     const term = isNew ? 1 : Number(sessionStorage.getItem(termKey(code))) || 0
     const profile: Profile = {
-      name: nameInput.value.trim(),
+      name: nameInput.value.trim() || randomName(),
       muted: false,
       god: false,
       reverb: reverbSlider.valueAsNumber,
