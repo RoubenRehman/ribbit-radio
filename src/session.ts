@@ -12,13 +12,20 @@ export type Profile = Claim & {
   muted: boolean
   /** Voice of God is on. Only counts while this person is the master. */
   god: boolean
+  /** Seconds the Voice of God echo takes to fade by 60 dB (T60). */
+  reverb: number
+  video: boolean
 }
+
+export const MAX_REVERB = 5
 
 export type SessionEvents = {
   onJoin(id: string): void
   onLeave(id: string): void
   onProfile(id: string, profile: Profile): void
   onVoice(id: string, stream: MediaStream): void
+  /** Arrives once per person. It stays empty until they turn their camera on. */
+  onVideo(id: string, stream: MediaStream): void
   /** Two browsers found each other but no direct connection was possible. */
   onBlocked(id: string): void
   onProblem(message: string): void
@@ -36,6 +43,8 @@ export type Session = {
   myId: Promise<string>
   setProfile(profile: Profile): void
   sendVoice(to: string, stream: MediaStream): Promise<void>
+  /** Sends the camera to everyone, including people who join later. `null` stops it. */
+  setVideo(track: MediaStreamTrack | null): Promise<void>
   channel<T extends Json>(name: string): Channel<T>
   leave(): Promise<void>
 }
@@ -47,10 +56,26 @@ const isProfile = (value: unknown): value is Profile => {
     p.name.length <= MAX_NAME &&
     typeof p.muted === 'boolean' &&
     typeof p.god === 'boolean' &&
+    typeof p.video === 'boolean' &&
+    typeof p.reverb === 'number' &&
+    p.reverb >= 0 &&
+    p.reverb <= MAX_REVERB &&
     Number.isSafeInteger(p.term) &&
     p.term >= 0 &&
     Number.isFinite(p.joinedAt)
   )
+}
+
+const MAX_VIDEO_BITRATE = 600_000
+/** Shared between all viewers, so a full room costs about as much upload as a small one. */
+const VIDEO_UPLOAD_BUDGET = 2_400_000
+
+/** A video track that never shows anything. It reserves the slot a camera can use later. */
+function createBlankVideo(): MediaStreamTrack {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 2
+  canvas.getContext('2d') // Firefox refuses to capture a canvas without a context.
+  return canvas.captureStream(0).getVideoTracks()[0]!
 }
 
 export function joinSession(keys: RoomKeys, profile: Profile, events: SessionEvents): Session {
@@ -65,7 +90,12 @@ export function joinSession(keys: RoomKeys, profile: Profile, events: SessionEve
   // So the higher ID asks for audio until it arrives, and the lower ID sends only once asked.
   const myId = room.getSelf().then(self => self.userId)
   const voiceRequest = room.makeAction<true>('voice-request')
-  type Peer = {asked: PromiseWithResolvers<void>; heard: PromiseWithResolvers<void>; hasVoice: boolean}
+  type Peer = {
+    asked: PromiseWithResolvers<void>
+    heard: PromiseWithResolvers<void>
+    hasVoice: boolean
+    videoSender?: RTCRtpSender
+  }
   const peers = new Map<string, Peer>()
   const peer = (id: string) => {
     let entry = peers.get(id)
@@ -75,6 +105,24 @@ export function joinSession(keys: RoomKeys, profile: Profile, events: SessionEve
     }
     return entry
   }
+  // Cameras go into a slot that is agreed on together with the voice. Adding them later would need
+  // new offers, which can collide in the same way.
+  const blankVideo = createBlankVideo()
+  let camera: MediaStreamTrack | null = null
+  const updateVideo = async () => {
+    const senders = [...peers.values()].flatMap(({videoSender}) => videoSender ?? [])
+    const maxBitrate = Math.min(MAX_VIDEO_BITRATE, Math.floor(VIDEO_UPLOAD_BUDGET / senders.length))
+    await Promise.all(
+      senders.map(async sender => {
+        if (sender.track !== camera) await sender.replaceTrack(camera)
+        const settings = sender.getParameters()
+        if (!camera || !settings.encodings?.[0]) return
+        settings.encodings[0].maxBitrate = maxBitrate
+        await sender.setParameters(settings)
+      })
+    )
+  }
+
   voiceRequest.onMessage((_, {userId}) => peer(userId).asked.resolve())
 
   const profiles = room.makeUserState<Profile | null>('profile', null, {
@@ -92,12 +140,14 @@ export function joinSession(keys: RoomKeys, profile: Profile, events: SessionEve
   })
   room.onUserLeave(({userId}) => {
     peers.delete(userId)
+    updateVideo().catch(report)
     events.onLeave(userId)
   })
   room.onPeerStream((stream, {userId}) => {
     peer(userId).hasVoice = true
     peer(userId).heard.resolve()
-    events.onVoice(userId, stream)
+    events.onVoice(userId, new MediaStream(stream.getAudioTracks()))
+    events.onVideo(userId, new MediaStream(stream.getVideoTracks()))
   })
   room.onError((error: RoomError) => {
     report(`${error.code}: ${error.message}`)
@@ -122,7 +172,14 @@ export function joinSession(keys: RoomKeys, profile: Profile, events: SessionEve
         await voiceRequest.send(true, {target: to})
         await Promise.race([other.heard.promise, new Promise(done => setTimeout(done, 500))])
       }
-      await room.addStream(stream, {target: to})
+      await room.addStream(new MediaStream([...stream.getAudioTracks(), blankVideo]), {target: to})
+      const connection = Object.values(room.getPeers()).find(({userId}) => userId === to)?.connection
+      other.videoSender = connection?.getSenders().find(sender => sender.track === blankVideo)
+      await updateVideo()
+    },
+    async setVideo(track) {
+      camera = track
+      await updateVideo()
     },
     channel<T extends Json>(name: string): Channel<T> {
       const action = room.makeAction<Json>(name)

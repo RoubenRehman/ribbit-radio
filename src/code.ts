@@ -16,6 +16,13 @@ function split(input: string): string[] {
   return input.toLowerCase().split(/[^a-z]+/).filter(Boolean)
 }
 
+/** Puts in the dashes while someone types: a space, or anything else between words, becomes one. */
+export function formatCode(input: string): string {
+  const words = split(input).slice(0, lists.length)
+  const startsNextWord = /[^a-z]$/i.test(input) && words.length > 0 && words.length < lists.length
+  return words.join('-') + (startsNextWord ? '-' : '')
+}
+
 export function parseCode(input: string): ParsedCode {
   const words = split(input)
   if (words.length === 0) return {ok: false, reason: 'Enter a session code first.'}

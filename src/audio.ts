@@ -1,4 +1,4 @@
-type Outgoing = {gain: GainNode; destination: MediaStreamAudioDestinationNode}
+type Outgoing = {plain: GainNode; whisper: GainNode; destination: MediaStreamAudioDestinationNode}
 type Incoming = {
   source: MediaStreamAudioSourceNode
   meter: AnalyserNode
@@ -12,27 +12,32 @@ type Incoming = {
 const DIMMED = 0.12 // about -18 dB: still there, but quiet
 const GOD_GAIN = 2 // about +6 dB
 const REVERB_GAIN = 0.7
+const WHISPER_GAIN = 0.45 // about -7 dB
+const WHISPER_HIGHPASS_HZ = 300
 
 /** Level above which someone counts as speaking. */
 export const SPEAKING = 0.15
 
 /**
- * Mic -> input -> one gain per listener -> that listener's own stream.
- * Silencing a listener's gain means their browser never receives the audio, which is how
- * whispering will work. Voice effects belong between `micSource` and `input`.
+ * Mic -> input -> gains per listener -> that listener's own stream.
+ * Whispering silences everyone else's gains here, so their browsers never receive the audio. Voice effects belong between `micSource` and `input`.
  */
 export class VoiceEngine {
   private readonly context = new AudioContext()
   private readonly input = this.context.createGain()
   private readonly inputMeter = this.createMeter()
   private readonly speechMeter = this.createMeter(32768) // the last 0.7 s
+  private readonly reverb = this.context.createConvolver()
+  private readonly reverbGain = this.context.createGain()
   private readonly godEffect = this.createGodEffect()
+  private readonly whisperEffect = this.createWhisperEffect()
   private readonly outgoing = new Map<string, Outgoing>()
   private readonly incoming = new Map<string, Incoming>()
   private mic: MediaStream | null = null
   private micSource: MediaStreamAudioSourceNode | null = null
   private micRequest = 0
-  private audience: Set<string> | null = null
+  private whisperTo: string | null = null
+  private reverbSeconds = 0
   private spotlight: string | null = null
   private muted = false
 
@@ -80,10 +85,21 @@ export class VoiceEngine {
     this.mic?.getAudioTracks().forEach(track => (track.enabled = !muted))
   }
 
-  /** Limits who hears the mic. `null` means everyone. */
-  setAudience(ids: string[] | null): void {
-    this.audience = ids && new Set(ids)
-    for (const [id, {gain}] of this.outgoing) gain.gain.value = this.hears(id) ? 1 : 0
+  /** Only this person hears the mic, thinner and quieter than usual. `null` ends it. */
+  setWhisper(to: string | null): void {
+    this.whisperTo = to
+    for (const [id, {plain, whisper}] of this.outgoing) {
+      plain.gain.setTargetAtTime(this.plainLevel(), this.context.currentTime, 0.01)
+      whisper.gain.setTargetAtTime(this.whisperLevel(id), this.context.currentTime, 0.01)
+    }
+  }
+
+  /** How long the Voice of God echo takes to fade by 60 dB. */
+  setReverb(seconds: number): void {
+    if (seconds === this.reverbSeconds) return
+    this.reverbSeconds = seconds
+    this.reverbGain.gain.value = seconds > 0 ? REVERB_GAIN : 0
+    if (seconds > 0) this.reverb.buffer = this.createHall(seconds)
   }
 
   /** Makes one person boom and everyone else quiet. The ID may be your own. `null` ends it. */
@@ -101,10 +117,15 @@ export class VoiceEngine {
   streamFor(id: string): MediaStream {
     let out = this.outgoing.get(id)
     if (!out) {
-      out = {gain: this.context.createGain(), destination: this.context.createMediaStreamDestination()}
-      out.destination.channelCount = 1
-      out.gain.gain.value = this.hears(id) ? 1 : 0
-      this.input.connect(out.gain).connect(out.destination)
+      const plain = this.context.createGain()
+      const whisper = this.context.createGain()
+      const destination = this.context.createMediaStreamDestination()
+      destination.channelCount = 1
+      plain.gain.value = this.plainLevel()
+      whisper.gain.value = this.whisperLevel(id)
+      this.input.connect(plain).connect(destination)
+      this.whisperEffect.connect(whisper).connect(destination)
+      out = {plain, whisper, destination}
       this.outgoing.set(id, out)
     }
     return out.destination.stream
@@ -135,8 +156,10 @@ export class VoiceEngine {
     this.stopPlaying(id)
     const out = this.outgoing.get(id)
     if (!out) return
-    this.input.disconnect(out.gain)
-    out.gain.disconnect()
+    this.input.disconnect(out.plain)
+    this.whisperEffect.disconnect(out.whisper)
+    out.plain.disconnect()
+    out.whisper.disconnect()
     this.outgoing.delete(id)
   }
 
@@ -172,8 +195,12 @@ export class VoiceEngine {
     await this.context.close()
   }
 
-  private hears(id: string): boolean {
-    return this.audience === null || this.audience.has(id)
+  private plainLevel(): number {
+    return this.whisperTo === null ? 1 : 0
+  }
+
+  private whisperLevel(id: string): number {
+    return id === this.whisperTo ? WHISPER_GAIN : 0
   }
 
   private mixFor(id: string): {direct: number; divine: number} {
@@ -190,10 +217,7 @@ export class VoiceEngine {
   private createGodEffect(): AudioNode {
     const input = this.context.createGain()
     input.gain.value = GOD_GAIN
-    const reverb = this.context.createConvolver()
-    reverb.buffer = this.createHall()
-    const wet = this.context.createGain()
-    wet.gain.value = REVERB_GAIN
+    this.reverbGain.gain.value = 0
     // Keeps a shouting master from distorting.
     const limiter = this.context.createDynamicsCompressor()
     limiter.threshold.value = -6
@@ -201,24 +225,30 @@ export class VoiceEngine {
     limiter.ratio.value = 20
     limiter.attack.value = 0.003
     input.connect(limiter)
-    input.connect(reverb).connect(wet).connect(limiter)
+    input.connect(this.reverb).connect(this.reverbGain).connect(limiter)
     limiter.connect(this.context.destination)
     return input
   }
 
-  /** The echo of a large stone hall: fading noise that gets duller, different in each ear. */
-  private createHall(seconds = 2.8): AudioBuffer {
+  private createWhisperEffect(): AudioNode {
+    const highpass = this.context.createBiquadFilter()
+    highpass.type = 'highpass'
+    highpass.frequency.value = WHISPER_HIGHPASS_HZ
+    this.input.connect(highpass)
+    return highpass
+  }
+
+  /** The echo of a stone hall: slightly dull noise, different in each ear, fading by 60 dB. */
+  private createHall(seconds: number): AudioBuffer {
     const {sampleRate} = this.context
-    const length = Math.floor(seconds * sampleRate)
+    const length = Math.ceil(seconds * sampleRate)
     const hall = this.context.createBuffer(2, length, sampleRate)
     for (const channel of [0, 1]) {
       const samples = hall.getChannelData(channel)
       let smoothed = 0
       for (let i = 0; i < length; i++) {
-        const progress = i / length
-        const brightness = 0.5 * (1 - progress) + 0.04
-        smoothed += brightness * (Math.random() * 2 - 1 - smoothed)
-        samples[i] = smoothed * (1 - progress) ** 3
+        smoothed += 0.3 * (Math.random() * 2 - 1 - smoothed)
+        samples[i] = smoothed * 10 ** ((-3 * i) / length)
       }
     }
     return hall

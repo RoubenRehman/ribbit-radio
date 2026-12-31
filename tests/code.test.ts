@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {deriveRoomKeys, generateCode, lists, parseCode} from '../src/code'
+import {deriveRoomKeys, formatCode, generateCode, lists, parseCode} from '../src/code'
 
 describe('word lists', () => {
   it.each(lists.map((list, i) => [i, list] as const))('list %i has 512 unique plain words', (_, list) => {
@@ -32,6 +32,17 @@ describe('session codes', () => {
   it.each(['', '   ', 'grumpy-owlbear', 'grumpy-owlbear-hoards-turnips-turnips'])('rejects %j', input => {
     expect(parseCode(input).ok).toBe(false)
   })
+})
+
+describe('typing a code', () => {
+  it.each([
+    ['grumpy', 'grumpy'],
+    ['grumpy ', 'grumpy-'],
+    ['grumpy- ', 'grumpy-'],
+    ['Grumpy owlbear  hoards', 'grumpy-owlbear-hoards'],
+    ['grumpy-owlbear-hoards-turnips ', 'grumpy-owlbear-hoards-turnips'],
+    [' ', '']
+  ])('turns %j into %j', (typed, shown) => expect(formatCode(typed)).toBe(shown))
 })
 
 describe('room keys', () => {

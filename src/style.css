@@ -52,6 +52,10 @@ button.primary.muted { background: var(--clay); border-color: var(--clay); }
 label { display: block; margin-bottom: 0.3rem; }
 .error { color: var(--clay); }
 
+/* In a session, people get the space. */
+main:has(> #room:not([hidden])) { max-width: 78rem; padding-top: 1.25rem; }
+main:has(> #room:not([hidden])) h1 { margin-bottom: 0.5rem; font-size: 2rem; }
+
 #lobby { max-width: 30rem; }
 .intro { margin-bottom: 2rem; color: var(--reed); }
 #create { width: 100%; margin: 1rem 0 2rem; }
@@ -66,6 +70,7 @@ label { display: block; margin-bottom: 0.3rem; }
 #pond {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  grid-auto-flow: dense;
   gap: 1.75rem 1.25rem;
   list-style: none;
   margin: 1.5rem 0 2.5rem;
@@ -96,10 +101,31 @@ label { display: block; margin-bottom: 0.3rem; }
 .god svg { transform: scale(1.18); }
 .god .pad { fill: var(--gold); }
 .dimmed { opacity: 0.45; }
-.hand-over { display: none; min-height: 2.25rem; padding: 0.2rem 0.6rem; font-size: 0.9rem; }
+.hand-over, .whisper { margin-top: 0.4rem; min-height: 2.25rem; padding: 0.2rem 0.6rem; font-size: 0.9rem; }
+.hand-over { display: none; }
 .am-master .hand-over { display: block; }
+[aria-pressed='true'].whisper { background: var(--cream); border-color: var(--cream); color: var(--deep); }
+.whispers .state { color: var(--cream); }
+
+/* Hidden this way because some browsers don't load a video that isn't displayed. */
+#pond video { position: absolute; width: 1px; height: 1px; opacity: 0; }
+#pond li.on-camera { grid-column: span 2; }
+.on-camera > svg { display: none; }
+#pond .on-camera video {
+  position: static;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  opacity: 1;
+  border-radius: 8px;
+  outline: 3px solid transparent;
+}
+#pond .on-camera.speaking video { outline-color: var(--moss); }
+#pond .on-camera.god video { outline-color: var(--gold); }
+#pond [data-you] video { transform: scaleX(-1); }
 .am-master .dimmed { opacity: 1; }
-.am-master .dimmed svg { opacity: 0.45; }
+.am-master .dimmed :is(svg, video) { opacity: 0.45; }
 #god[aria-pressed='true'] { background: var(--gold); border-color: var(--gold); color: var(--deep); }
 
 dialog {
@@ -117,21 +143,29 @@ dialog .row { justify-content: flex-end; margin-top: 1.5rem; }
 .controls {
   position: sticky;
   bottom: 0;
+  z-index: 1;
   display: flex;
+  flex-wrap: wrap;
   align-items: end;
   gap: 0.75rem;
   padding: 1rem 0;
   background: var(--deep);
   border-top: 1px solid var(--shallow);
 }
-.mic { flex: 1; min-width: 0; }
+.mic { flex: 1; min-width: 9rem; }
+#whisper-status { flex-basis: 100%; font-weight: 700; }
+#whisper-status:empty { display: none; }
+#master-controls { flex-basis: 100%; display: flex; align-items: center; gap: 0.75rem; }
+#master-controls label { margin: 0; }
+#master-controls input { flex: 1; padding: 0; border: 0; background: none; accent-color: var(--gold); }
+#master-controls output { min-width: 3rem; text-align: right; font-variant-numeric: tabular-nums; }
 #mute { min-width: 6.5rem; }
 
 @media (max-width: 30rem) {
   #pond { grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr)); gap: 1rem; }
-  .controls { flex-wrap: wrap; }
+  #pond li button { padding-inline: 0.3rem; font-size: 0.85rem; }
   .mic { order: -1; flex-basis: 100%; }
-  .controls button { flex: 1; }
+  .controls > button { flex: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

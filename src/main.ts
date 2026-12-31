@@ -3,10 +3,11 @@ import '@fontsource/alegreya-sans/latin-400.css'
 import '@fontsource/alegreya-sans/latin-700.css'
 import './style.css'
 import {VoiceEngine, describeMicError} from './audio'
-import {deriveRoomKeys, generateCode, parseCode} from './code'
+import {describeCameraError, openCamera} from './camera'
+import {deriveRoomKeys, formatCode, generateCode, parseCode} from './code'
 import {masterOf} from './master'
 import {Pond} from './pond'
-import {joinSession, type Channel, type Profile, type Session} from './session'
+import {MAX_REVERB, joinSession, type Channel, type Profile, type Session} from './session'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
@@ -23,15 +24,21 @@ const roomStatus = $('room-status')
 const copyButton = $<HTMLButtonElement>('copy')
 const muteButton = $<HTMLButtonElement>('mute')
 const godButton = $<HTMLButtonElement>('god')
+const masterControls = $('master-controls')
+const reverbSlider = $<HTMLInputElement>('reverb')
+const cameraButton = $<HTMLButtonElement>('camera')
+const whisperStatus = $('whisper-status')
 const handOverDialog = $<HTMLDialogElement>('hand-over')
 const micSelect = $<HTMLSelectElement>('mic')
 
 const YOU = 'you'
 const NAME_KEY = 'ribbit-radio.name'
+const REVERB_KEY = 'ribbit-radio.reverb'
+const DEFAULT_REVERB = 2.5
 const GOD_SILENCE_MS = 5000
 /** How long someone who joined by code waits for others before assuming they are first. */
 const ALONE_MS = 6000
-const pond = new Pond($<HTMLUListElement>('pond'), askHandOver)
+const pond = new Pond($<HTMLUListElement>('pond'), {onWhisper: toggleWhisper, onHandOver: askHandOver})
 
 type Call = {
   code: string
@@ -47,6 +54,9 @@ type Call = {
   latestTerm: number
   handOver: Channel<{term: number}>
   lastSpoke: number
+  camera: MediaStream | null
+  whisperTo: string | null
+  whispers: Channel<{on: boolean}>
 }
 let call: Call | null = null
 let entering = false
@@ -101,11 +111,13 @@ function refreshMaster(): void {
   call.master = master
   if (!isMe && profile.god) return publish({god: false})
 
-  const god = master !== null && (isMe ? profile : others.get(master)!).god
+  const ruler = master === null ? null : isMe ? profile : others.get(master)!
+  const god = ruler?.god ?? false
+  if (ruler) voice.setReverb(ruler.reverb)
   voice.setSpotlight(god ? master : null)
   pond.setMaster(isMe ? YOU : master, god)
   roomView.classList.toggle('am-master', isMe)
-  godButton.hidden = !isMe
+  masterControls.hidden = !isMe
   godButton.setAttribute('aria-pressed', String(god))
   const candidate = handOverDialog.dataset.to
   if (handOverDialog.open && !(isMe && candidate && others.has(candidate))) handOverDialog.close('cancel')
@@ -116,6 +128,78 @@ function askHandOver(id: string): void {
   handOverDialog.returnValue = 'cancel'
   $('hand-over-title').textContent = `Make ${pond.nameOf(id)} the room master?`
   handOverDialog.showModal()
+}
+
+function setWhisper(to: string | null): void {
+  if (!call || call.whisperTo === to) return
+  const {voice, whispers, whisperTo: before} = call
+  call.whisperTo = to
+  voice.setWhisper(to)
+  pond.setWhisperTarget(to)
+  whisperStatus.textContent = to ? `Whispering: only ${pond.nameOf(to)} can hear you.` : ''
+  // Only the person concerned is told. Nobody else can tell that you are whispering.
+  if (before && call.others.has(before)) whispers.send({on: false}, [before]).catch(console.warn)
+  if (to) whispers.send({on: true}, [to]).catch(console.warn)
+}
+
+function toggleWhisper(id: string): void {
+  if (!call) return
+  const to = call.whisperTo === id ? null : id
+  if (to && call.profile.god) publish({god: false})
+  setNotice('whisper', null)
+  setWhisper(to)
+}
+
+function setMuted(muted: boolean): void {
+  if (!call) return
+  call.voice.setMuted(muted)
+  publish({muted})
+  showMuted(muted)
+}
+
+function stopCamera(): void {
+  if (!call?.camera) return
+  call.camera.getTracks().forEach(track => track.stop())
+  call.camera = null
+  call.session.setVideo(null).catch(console.warn)
+  publish({video: false})
+  pond.setVideo(YOU, null)
+  cameraButton.textContent = 'Start video'
+}
+
+async function startCamera(): Promise<void> {
+  const current = call
+  if (!current) return
+  cameraButton.disabled = true
+  try {
+    const camera = await openCamera()
+    if (call !== current) return camera.getTracks().forEach(track => track.stop())
+    const track = camera.getVideoTracks()[0]!
+    current.camera = camera
+    track.addEventListener('ended', () => {
+      if (current.camera === camera) stopCamera() // Unplugged, or permission taken away.
+    })
+    await current.session.setVideo(track)
+    publish({video: true})
+    pond.setVideo(YOU, camera)
+    cameraButton.textContent = 'Stop video'
+    setNotice('camera', null)
+  } catch (error) {
+    console.warn('[camera]', error)
+    stopCamera()
+    setNotice('camera', describeCameraError(error))
+  } finally {
+    cameraButton.disabled = false
+  }
+}
+
+function savedReverb(): number {
+  const saved = Number.parseFloat(localStorage.getItem(REVERB_KEY) ?? '')
+  return saved >= 0 && saved <= MAX_REVERB ? saved : DEFAULT_REVERB
+}
+
+function showReverb(): void {
+  $('reverb-value').textContent = `${reverbSlider.valueAsNumber.toFixed(1)} s`
 }
 
 /** Ends Voice of God once the master has been quiet for a while. */
@@ -140,7 +224,15 @@ async function enter(code: string, isNew: boolean): Promise<void> {
       })
     ])
     const term = isNew ? 1 : Number(sessionStorage.getItem(termKey(code))) || 0
-    const profile: Profile = {name: nameInput.value.trim(), muted: false, god: false, term, joinedAt: Date.now()}
+    const profile: Profile = {
+      name: nameInput.value.trim(),
+      muted: false,
+      god: false,
+      reverb: reverbSlider.valueAsNumber,
+      video: false,
+      term,
+      joinedAt: Date.now()
+    }
     sessionStorage.setItem(termKey(code), String(term))
     showRoom(code, profile)
     const blocked = new Set<string>()
@@ -161,6 +253,12 @@ async function enter(code: string, isNew: boolean): Promise<void> {
         session.sendVoice(id, voice.streamFor(id)).catch(error => console.warn('[voice]', error))
       },
       onLeave(id) {
+        if (call?.whisperTo === id) {
+          // Going back to everyone mid-sentence would give the secret away.
+          setNotice('whisper', `${pond.nameOf(id)} left while you were whispering. You’re muted so nobody else hears it.`)
+          setMuted(true)
+          setWhisper(null)
+        }
         pond.remove(id)
         voice.remove(id)
         call?.others.delete(id)
@@ -176,6 +274,7 @@ async function enter(code: string, isNew: boolean): Promise<void> {
         refreshMaster()
       },
       onVoice: (id, stream) => voice.play(id, stream),
+      onVideo: (id, stream) => pond.setVideo(id, stream),
       onBlocked(id) {
         blocked.add(id)
         updateBlocked()
@@ -189,6 +288,8 @@ async function enter(code: string, isNew: boolean): Promise<void> {
       call.latestTerm = Math.max(call.latestTerm, term)
       publish({term})
     })
+    const whispers = session.channel<{on: boolean}>('whisper')
+    whispers.onMessage(({on}, from) => pond.setWhispersToYou(from, on === true))
     const joined: Call = {
       code,
       voice,
@@ -200,7 +301,10 @@ async function enter(code: string, isNew: boolean): Promise<void> {
       master: null,
       settled: isNew,
       latestTerm: term,
-      lastSpoke: 0
+      lastSpoke: 0,
+      camera: null,
+      whisperTo: null,
+      whispers
     }
     call = joined
     joined.myId = await session.myId
@@ -229,7 +333,7 @@ function showRoom(code: string, profile: Profile): void {
   showMuted(false)
   pond.clear()
   pond.add(YOU, profile, true)
-  godButton.hidden = true
+  masterControls.hidden = true
   updateStatus()
   lobby.hidden = true
   roomView.hidden = false
@@ -281,7 +385,17 @@ joinForm.addEventListener('submit', event => {
   else lobbyError.textContent = parsed.reason
 })
 
-codeInput.addEventListener('input', () => (lobbyError.textContent = ''))
+codeInput.addEventListener('input', event => {
+  lobbyError.textContent = ''
+  // Phone keyboards lose track if the text changes while they are still composing a word.
+  if ((event as InputEvent).isComposing) return
+  const {value, selectionStart} = codeInput
+  const formatted = formatCode(value)
+  if (formatted === value) return
+  const caret = formatCode(value.slice(0, selectionStart ?? value.length)).length
+  codeInput.value = formatted
+  codeInput.setSelectionRange(caret, caret)
+})
 
 nameInput.addEventListener('change', () => localStorage.setItem(NAME_KEY, nameInput.value.trim()))
 
@@ -297,15 +411,22 @@ copyButton.addEventListener('click', async () => {
 
 muteButton.addEventListener('click', () => {
   if (!call) return
-  const muted = !call.profile.muted
-  call.voice.setMuted(muted)
-  publish({muted})
-  showMuted(muted)
+  setNotice('whisper', null)
+  setMuted(!call.profile.muted)
+})
+
+cameraButton.addEventListener('click', () => (call?.camera ? stopCamera() : void startCamera()))
+
+reverbSlider.addEventListener('input', showReverb)
+reverbSlider.addEventListener('change', () => {
+  localStorage.setItem(REVERB_KEY, reverbSlider.value)
+  publish({reverb: reverbSlider.valueAsNumber})
 })
 
 godButton.addEventListener('click', () => {
   if (!call) return
   call.lastSpoke = Date.now()
+  setWhisper(null)
   publish({god: !call.profile.god})
 })
 
@@ -349,6 +470,8 @@ window.addEventListener('hashchange', () => {
   if (!call) codeInput.value = codeFromUrl()
 })
 
+reverbSlider.valueAsNumber = savedReverb()
+showReverb()
 nameInput.value = localStorage.getItem(NAME_KEY) ?? ''
 codeInput.value = codeFromUrl()
 if (!navigator.mediaDevices || !window.RTCPeerConnection || !crypto.subtle) {

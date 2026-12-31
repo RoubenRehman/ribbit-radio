@@ -1,6 +1,6 @@
 services:
   ribbit-radio:
-    image: ribbit-radio:0.2.0
+    image: ribbit-radio:0.3.0
     pull_policy: never # built on the host, not in a registry
     container_name: ribbit-radio
     restart: unless-stopped

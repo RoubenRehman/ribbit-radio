@@ -24,7 +24,7 @@
         <form id="join" novalidate>
           <label for="code">Have a code?</label>
           <div class="row">
-            <input id="code" autocomplete="off" autocapitalize="none" spellcheck="false"
+            <input id="code" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
               placeholder="grumpy-owlbear-hoards-turnips" aria-describedby="lobby-error" />
             <button type="submit">Join</button>
           </div>
@@ -45,8 +45,15 @@
         <ul id="pond" aria-label="People in this session"></ul>
 
         <div class="controls">
-          <button id="god" type="button" aria-pressed="false" hidden>Voice of God</button>
+          <p id="whisper-status" role="status"></p>
+          <div id="master-controls" hidden>
+            <button id="god" type="button" aria-pressed="false">Voice of God</button>
+            <label for="reverb">Reverb</label>
+            <input id="reverb" type="range" min="0" max="5" step="0.1" />
+            <output id="reverb-value" for="reverb"></output>
+          </div>
           <button id="mute" class="primary" type="button">Mute</button>
+          <button id="camera" type="button">Start video</button>
           <div class="mic">
             <label for="mic">Microphone</label>
             <select id="mic"></select>

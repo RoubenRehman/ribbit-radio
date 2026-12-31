@@ -13,7 +13,7 @@ files, and the voices travel directly between browsers.
   stream, so audio can be limited to chosen people.
 - `src/master.ts` decides who the room master is. Every browser works it out from what each person
   publishes, so nothing has to keep track centrally. The master can turn on Voice of God, which each
-  listener's browser mixes for itself. Loudness, echo and dimming are constants in `src/audio.ts`.
+  listener's browser mixes for itself. Loudness and dimming are constants in `src/audio.ts`.
 - `src/pond.ts` and `src/main.ts` are the page.
 
 ## Good to know
@@ -22,6 +22,8 @@ files, and the voices travel directly between browsers.
 - Some strict networks and VPNs block direct connections. There is no TURN relay to fall back on.
 - People in a session can see each other's IP addresses. Anyone with the code can join.
 - Headphones avoid echo.
+- Cameras send at most 600 kbps to each person and 2.4 Mbps in total.
+- Whispers never reach anyone else's browser: the sound is cut before it leaves yours.
 
 ## Development
 
@@ -41,5 +43,5 @@ Pushing to `main` tests, builds and deploys the site.
 
 ## Self-hosting behind Traefik
 
-`npm run build`, then `docker build -t ribbit-radio:0.2.0 .` on the host and `docker compose up -d`.
+`npm run build`, then `docker build -t ribbit-radio:0.3.0 .` on the host and `docker compose up -d`.
 `compose.yaml` expects a Traefik network called `frontend` and a certificate resolver called `cloudflare`.

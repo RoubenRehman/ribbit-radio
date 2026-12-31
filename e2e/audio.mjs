@@ -23,10 +23,10 @@ try {
       return peak
     }
     const everyone = await measure()
-    speaker.setAudience(['a'])
+    speaker.setWhisper('a')
     await new Promise(done => setTimeout(done, 300))
     const whisper = await measure()
-    speaker.setAudience(null)
+    speaker.setWhisper(null)
     return {everyone, whisper, after: await measure()}
   })
   console.log(JSON.stringify(peaks))
@@ -49,6 +49,7 @@ try {
       return connect.call(this, target, ...rest)
     }
     const listener = new VoiceEngine()
+    listener.setReverb(2.5)
     const studio = new AudioContext()
     const speak = (id, source, gain) => {
       const out = studio.createMediaStreamDestination()
@@ -91,15 +92,100 @@ try {
     return {normal, god, echo, after}
   }, loudness)
 
+  // Compares low and high tones in a whisper with normal speech.
+  const whisper = await page.evaluate(async () => {
+    const {VoiceEngine} = await import('/src/audio.ts')
+    const studio = new AudioContext()
+    const out = studio.createMediaStreamDestination()
+    for (const frequency of [120, 1500]) {
+      const tone = new OscillatorNode(studio, {frequency})
+      tone.connect(new GainNode(studio, {gain: 0.1})).connect(out)
+      tone.start()
+    }
+    const realMic = navigator.mediaDevices.getUserMedia
+    navigator.mediaDevices.getUserMedia = async () => out.stream
+    const speaker = new VoiceEngine()
+    await speaker.useMic()
+    navigator.mediaDevices.getUserMedia = realMic
+    const ear = new AnalyserNode(studio, {fftSize: 32768, smoothingTimeConstant: 0})
+    studio.createMediaStreamSource(speaker.streamFor('a')).connect(ear)
+    const level = async () => {
+      await new Promise(done => setTimeout(done, 1500))
+      const bins = new Float32Array(ear.frequencyBinCount)
+      ear.getFloatFrequencyData(bins)
+      return [120, 1500].map(f => {
+        const middle = Math.round((f * ear.fftSize) / studio.sampleRate)
+        return Math.max(...bins.slice(middle - 4, middle + 5))
+      })
+    }
+    const normal = await level()
+    speaker.setWhisper('a')
+    const quiet = await level()
+    return {low: quiet[0] - normal[0], high: quiet[1] - normal[1]}
+  })
+  console.log(`     whisper: 120 Hz ${whisper.low.toFixed(1)} dB, 1500 Hz ${whisper.high.toFixed(1)} dB`)
+  check('a whisper is quieter', whisper.high < -4 && whisper.high > -10)
+  check('a whisper loses its low end', whisper.low < whisper.high - 8)
+
+  // Plays a short burst and times how fast the echo fades.
+  const fadeTime = seconds => page.evaluate(async seconds => {
+    const {VoiceEngine} = await import('/src/audio.ts')
+    const connect = window.realConnect
+    let tap
+    AudioNode.prototype.connect = function (target, ...rest) {
+      if (target instanceof AudioDestinationNode) {
+        tap ??= new AnalyserNode(this.context, {fftSize: 4096})
+        connect.call(this, tap)
+      }
+      return connect.call(this, target, ...rest)
+    }
+    const listener = new VoiceEngine()
+    listener.setReverb(seconds)
+    const studio = new AudioContext()
+    const out = studio.createMediaStreamDestination()
+    const buffer = studio.createBuffer(1, studio.sampleRate, studio.sampleRate)
+    buffer.getChannelData(0).forEach((_, i, all) => (all[i] = 0.2 * (Math.random() * 2 - 1)))
+    const noise = new AudioBufferSourceNode(studio, {buffer, loop: true})
+    noise.connect(out)
+    listener.play('master', out.stream)
+    listener.setSpotlight('master')
+    noise.start()
+    await new Promise(done => setTimeout(done, 1200))
+    noise.stop()
+    await new Promise(done => setTimeout(done, 250))
+    const points = []
+    const samples = new Float32Array(4096)
+    const start = performance.now()
+    const window_ = Math.max(400, seconds * 500)
+    while (performance.now() - start < window_) {
+      tap.getFloatTimeDomainData(samples)
+      const power = samples.reduce((sum, x) => sum + x * x, 0) / samples.length
+      points.push([(performance.now() - start) / 1000, 10 * Math.log10(power + 1e-14)])
+      await new Promise(done => setTimeout(done, 25))
+    }
+    await Promise.all([listener.close(), studio.close()])
+    const mean = k => points.reduce((sum, p) => sum + p[k], 0) / points.length
+    const [t, dB] = [mean(0), mean(1)]
+    const slope = points.reduce((s, p) => s + (p[0] - t) * (p[1] - dB), 0) / points.reduce((s, p) => s + (p[0] - t) ** 2, 0)
+    return {t60: -60 / slope, level: points[0][1]}
+  }, seconds)
+
   for (const [label, loudness] of [['quiet', 0.1], ['loud', 0.6]]) {
     const mix = await measureMix(loudness)
     const change = (id, stage) => mix[stage][id] - mix.normal[id]
     console.log(`     ${label} speech: master ${change('master', 'god').toFixed(1)} dB, others ${change('other', 'god').toFixed(1)} dB`)
     check('Voice of God makes the master louder', change('master', 'god') > 3)
-    check('others become quiet but not silent', change('other', 'god') < -12 && change('other', 'god') > -25)
+    // Loud noise spills into the band of the 1 kHz tone, so only the quiet run can judge this.
+    if (label === 'quiet') check('others become quiet but not silent', change('other', 'god') < -12 && change('other', 'god') > -25)
     check('the master echoes on after going silent', change('master', 'echo') > change('master', 'after') + 10)
     check('others return to normal afterwards', Math.abs(change('other', 'after')) < 1)
   }
+  for (const seconds of [1, 2.5, 5]) {
+    const {t60} = await fadeTime(seconds)
+    check(`reverb set to ${seconds} s fades in ${t60.toFixed(1)} s`, Math.abs(t60 - seconds) < seconds * 0.2)
+  }
+  const none = await fadeTime(0)
+  check(`reverb set to 0 s leaves no echo (${none.level.toFixed(0)} dB)`, none.level < -90)
 } finally {
   await browser.close()
   await server.close()

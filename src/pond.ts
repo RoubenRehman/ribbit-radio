@@ -18,7 +18,26 @@ const frog = `
   <path class="mouth" d="M38 52q22 11 44 0"/>
 </svg>`
 
-type Row = {item: HTMLLIElement; name: HTMLElement; state: HTMLElement; profile: Profile | null}
+type Row = {
+  item: HTMLLIElement
+  name: HTMLElement
+  state: HTMLElement
+  video: HTMLVideoElement
+  profile: Profile | null
+  /** They are whispering to you. */
+  whispers: boolean
+}
+
+type Actions = {onWhisper(id: string): void; onHandOver(id: string): void}
+
+function actionButton(className: string, text: string, onClick: () => void): HTMLButtonElement {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = className
+  button.textContent = text
+  button.addEventListener('click', onClick)
+  return button
+}
 
 /** One frog per person. Its throat swells while they speak. */
 export class Pond {
@@ -28,7 +47,7 @@ export class Pond {
 
   constructor(
     private readonly list: HTMLUListElement,
-    private readonly onHandOver: (id: string) => void
+    private readonly actions: Actions
   ) {}
 
   get ids(): string[] {
@@ -44,18 +63,19 @@ export class Pond {
     name.className = 'name'
     const state = document.createElement('span')
     state.className = 'state'
-    item.append(name, state)
+    const video = document.createElement('video')
+    video.muted = video.autoplay = video.playsInline = true
+    // Its size stays 0 until the first picture arrives. Until then the frog stays.
+    for (const event of ['loadeddata', 'resize']) video.addEventListener(event, () => this.showVideo(id))
+    item.append(video, name, state)
     if (isYou) item.dataset.you = ''
     else {
-      const handOver = document.createElement('button')
-      handOver.type = 'button'
-      handOver.className = 'hand-over'
-      handOver.textContent = 'Make master'
-      handOver.addEventListener('click', () => this.onHandOver(id))
-      item.append(handOver)
+      const whisper = actionButton('whisper', 'Whisper', () => this.actions.onWhisper(id))
+      whisper.setAttribute('aria-pressed', 'false')
+      item.append(whisper, actionButton('hand-over', 'Make master', () => this.actions.onHandOver(id)))
     }
     this.list.append(item)
-    this.rows.set(id, {item, name, state, profile})
+    this.rows.set(id, {item, name, state, video, profile, whispers: false})
     this.update(id, profile)
   }
 
@@ -65,14 +85,38 @@ export class Pond {
     row.profile = profile
     const name = this.nameOf(id)
     row.name.textContent = 'you' in row.item.dataset ? `${name} (you)` : name
-    row.state.textContent = id === this.master
-      ? `Room master${profile?.muted ? ', muted' : ''}`
-      : profile?.muted ? 'Muted' : ''
+    const states = [id === this.master && 'room master', profile?.muted && 'muted', row.whispers && 'whispers to you']
+    const text = states.filter(Boolean).join(', ')
+    row.state.textContent = text.charAt(0).toUpperCase() + text.slice(1)
+    this.showVideo(id)
     row.item.classList.toggle('muted', profile?.muted ?? false)
   }
 
   nameOf(id: string): string {
     return this.rows.get(id)?.profile?.name.trim() || 'Unnamed frog'
+  }
+
+  setVideo(id: string, stream: MediaStream | null): void {
+    const video = this.rows.get(id)?.video
+    if (!video) return
+    video.srcObject = stream
+    if (stream) video.play().catch(() => {})
+    this.showVideo(id)
+  }
+
+  /** Marks who you are whispering to. */
+  setWhisperTarget(target: string | null): void {
+    for (const [id, {item}] of this.rows) {
+      item.querySelector('.whisper')?.setAttribute('aria-pressed', String(id === target))
+    }
+  }
+
+  setWhispersToYou(id: string, whispers: boolean): void {
+    const row = this.rows.get(id)
+    if (!row) return
+    row.whispers = whispers
+    row.item.classList.toggle('whispers', whispers)
+    this.update(id, row.profile)
   }
 
   /** Crowns the master. `god` shows that their Voice of God is on. */
@@ -100,6 +144,11 @@ export class Pond {
 
   clear(): void {
     for (const id of this.ids) this.remove(id)
+  }
+
+  private showVideo(id: string): void {
+    const row = this.rows.get(id)
+    row?.item.classList.toggle('on-camera', Boolean(row.profile?.video && row.video.srcObject && row.video.videoWidth))
   }
 
   private freeSkin(): number {
