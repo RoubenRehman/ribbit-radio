@@ -1,12 +1,14 @@
-type Outgoing = {plain: GainNode; whisper: GainNode; destination: MediaStreamAudioDestinationNode}
 type Incoming = {
   source: MediaStreamAudioSourceNode
   meter: AnalyserNode
   element: HTMLAudioElement
-  /** Straight to the speakers. */
+  /** Web Audio without an effect. Only for dimmed voices, and if the element isn't allowed to play. */
   direct: GainNode
   /** Through the loud, echoing Voice of God effect. */
   divine: GainNode
+  whisper: GainNode
+  whispers: boolean
+  elementBlocked: boolean
 }
 
 const DIMMED = 0.12 // about -18 dB: still there, but quiet
@@ -19,8 +21,8 @@ const WHISPER_HIGHPASS_HZ = 300
 export const SPEAKING = 0.15
 
 /**
- * Mic -> input -> gains per listener -> that listener's own stream.
- * Whispering silences everyone else's gains here, so their browsers never receive the audio. Voice effects belong between `micSource` and `input`.
+ * Normal speech skips Web Audio on both ends, which saves about 60 ms: every listener gets the raw
+ * mic track, and an audio element plays it. Web Audio only does the metering and the effects.
  */
 export class VoiceEngine {
   private readonly context = new AudioContext()
@@ -31,7 +33,7 @@ export class VoiceEngine {
   private readonly reverbGain = this.context.createGain()
   private readonly godEffect = this.createGodEffect()
   private readonly whisperEffect = this.createWhisperEffect()
-  private readonly outgoing = new Map<string, Outgoing>()
+  private readonly outgoing = new Map<string, MediaStreamTrack>()
   private readonly incoming = new Map<string, Incoming>()
   private mic: MediaStream | null = null
   private micSource: MediaStreamAudioSourceNode | null = null
@@ -71,7 +73,7 @@ export class VoiceEngine {
     this.releaseMic()
     this.mic = mic
     const track = mic.getAudioTracks()[0]!
-    track.enabled = !this.muted
+    this.updateOutgoing()
     track.addEventListener('ended', () => {
       if (this.mic === mic) this.onMicLost()
     })
@@ -82,16 +84,21 @@ export class VoiceEngine {
 
   setMuted(muted: boolean): void {
     this.muted = muted
-    this.mic?.getAudioTracks().forEach(track => (track.enabled = !muted))
+    this.updateOutgoing()
   }
 
-  /** Only this person hears the mic, thinner and quieter than usual. `null` ends it. */
+  /** Only this person hears the mic. The others never receive it. `null` ends it. */
   setWhisper(to: string | null): void {
     this.whisperTo = to
-    for (const [id, {plain, whisper}] of this.outgoing) {
-      plain.gain.setTargetAtTime(this.plainLevel(), this.context.currentTime, 0.01)
-      whisper.gain.setTargetAtTime(this.whisperLevel(id), this.context.currentTime, 0.01)
-    }
+    this.updateOutgoing()
+  }
+
+  /** Plays someone thinner and quieter, because they are whispering to you. */
+  setWhispering(id: string, whispers: boolean): void {
+    const voice = this.incoming.get(id)
+    if (!voice) return
+    voice.whispers = whispers
+    this.mix(id)
   }
 
   /** How long the Voice of God echo takes to fade by 60 dB. */
@@ -106,60 +113,46 @@ export class VoiceEngine {
   setSpotlight(id: string | null): void {
     if (id === this.spotlight) return
     this.spotlight = id
-    for (const [other, {direct, divine}] of this.incoming) {
-      const mix = this.mixFor(other)
-      // Fades over about a tenth of a second, because a jump would click.
-      direct.gain.setTargetAtTime(mix.direct, this.context.currentTime, 0.04)
-      divine.gain.setTargetAtTime(mix.divine, this.context.currentTime, 0.04)
-    }
+    for (const other of this.incoming.keys()) this.mix(other)
   }
 
-  streamFor(id: string): MediaStream {
-    let out = this.outgoing.get(id)
-    if (!out) {
-      const plain = this.context.createGain()
-      const whisper = this.context.createGain()
-      const destination = this.context.createMediaStreamDestination()
-      destination.channelCount = 1
-      plain.gain.value = this.plainLevel()
-      whisper.gain.value = this.whisperLevel(id)
-      this.input.connect(plain).connect(destination)
-      this.whisperEffect.connect(whisper).connect(destination)
-      out = {plain, whisper, destination}
-      this.outgoing.set(id, out)
+  /** The mic for one listener. Ask again after `useMic`, which replaces it. */
+  trackFor(id: string): MediaStreamTrack {
+    let track = this.outgoing.get(id)
+    if (!track) {
+      track = this.mic!.getAudioTracks()[0]!.clone()
+      this.outgoing.set(id, track)
+      this.updateOutgoing()
     }
-    return out.destination.stream
+    return track
   }
 
   play(id: string, stream: MediaStream): void {
     this.stopPlaying(id)
-    // Chrome only feeds a remote stream into Web Audio while a media element also uses it.
+    // Chrome also needs this element to feed a remote stream into Web Audio.
     const element = new Audio()
-    element.muted = true
-    element.srcObject = stream
-    element.play().catch(() => {})
-
     const source = this.context.createMediaStreamSource(stream)
+    const [direct, divine, whisper] = [0, 0, 0].map(gain => new GainNode(this.context, {gain})) as [GainNode, GainNode, GainNode]
     const meter = this.createMeter()
-    const direct = this.context.createGain()
-    const divine = this.context.createGain()
-    const mix = this.mixFor(id)
-    direct.gain.value = mix.direct
-    divine.gain.value = mix.divine
     source.connect(meter)
     source.connect(direct).connect(this.context.destination)
     source.connect(divine).connect(this.godEffect)
-    this.incoming.set(id, {source, meter, element, direct, divine})
+    source.connect(whisper).connect(this.whisperEffect)
+    const voice: Incoming = {source, meter, element, direct, divine, whisper, whispers: false, elementBlocked: false}
+    this.incoming.set(id, voice)
+    this.mix(id)
+    element.srcObject = stream
+    element.play().catch((error: DOMException) => {
+      if (error.name !== 'NotAllowedError' || this.incoming.get(id) !== voice) return
+      voice.elementBlocked = true
+      this.mix(id)
+      element.play().catch(() => {}) // Allowed now that it's muted.
+    })
   }
 
   remove(id: string): void {
     this.stopPlaying(id)
-    const out = this.outgoing.get(id)
-    if (!out) return
-    this.input.disconnect(out.plain)
-    this.whisperEffect.disconnect(out.whisper)
-    out.plain.disconnect()
-    out.whisper.disconnect()
+    this.outgoing.get(id)?.stop()
     this.outgoing.delete(id)
   }
 
@@ -191,21 +184,25 @@ export class VoiceEngine {
     this.micRequest++
     this.releaseMic()
     for (const id of [...this.incoming.keys()]) this.stopPlaying(id)
-    this.outgoing.clear()
     await this.context.close()
   }
 
-  private plainLevel(): number {
-    return this.whisperTo === null ? 1 : 0
+  private updateOutgoing(): void {
+    this.mic?.getAudioTracks().forEach(track => (track.enabled = !this.muted))
+    for (const [id, track] of this.outgoing) track.enabled = !this.muted && (this.whisperTo ?? id) === id
   }
 
-  private whisperLevel(id: string): number {
-    return id === this.whisperTo ? WHISPER_GAIN : 0
-  }
-
-  private mixFor(id: string): {direct: number; divine: number} {
-    if (this.spotlight === null) return {direct: 1, divine: 0}
-    return id === this.spotlight ? {direct: 0, divine: 1} : {direct: DIMMED, divine: 0}
+  /** Picks the way a voice takes to the speakers. */
+  private mix(id: string): void {
+    const {element, elementBlocked, direct, divine, whisper, whispers} = this.incoming.get(id)!
+    const isGod = id === this.spotlight
+    const level = this.spotlight === null || isGod ? 1 : DIMMED
+    element.muted = elementBlocked || whispers || this.spotlight !== null
+    // Fades over about a tenth of a second, because a jump would click.
+    const fade = (node: GainNode, gain: number) => node.gain.setTargetAtTime(gain, this.context.currentTime, 0.04)
+    fade(direct, element.muted && !isGod && !whispers ? level : 0)
+    fade(divine, isGod && !whispers ? 1 : 0)
+    fade(whisper, whispers ? level : 0)
   }
 
   private createMeter(fftSize = 1024): AnalyserNode {
@@ -231,10 +228,8 @@ export class VoiceEngine {
   }
 
   private createWhisperEffect(): AudioNode {
-    const highpass = this.context.createBiquadFilter()
-    highpass.type = 'highpass'
-    highpass.frequency.value = WHISPER_HIGHPASS_HZ
-    this.input.connect(highpass)
+    const highpass = new BiquadFilterNode(this.context, {type: 'highpass', frequency: WHISPER_HIGHPASS_HZ})
+    highpass.connect(new GainNode(this.context, {gain: WHISPER_GAIN})).connect(this.context.destination)
     return highpass
   }
 
@@ -257,6 +252,8 @@ export class VoiceEngine {
   private releaseMic(): void {
     this.micSource?.disconnect()
     this.mic?.getTracks().forEach(track => track.stop())
+    this.outgoing.forEach(track => track.stop())
+    this.outgoing.clear()
     this.micSource = null
     this.mic = null
   }
@@ -267,6 +264,7 @@ export class VoiceEngine {
     playing.source.disconnect()
     playing.direct.disconnect()
     playing.divine.disconnect()
+    playing.whisper.disconnect()
     playing.element.srcObject = null
     this.incoming.delete(id)
   }

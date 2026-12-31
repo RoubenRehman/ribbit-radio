@@ -13,7 +13,7 @@ try {
     const speaker = new VoiceEngine()
     const listener = new VoiceEngine()
     await speaker.useMic()
-    for (const id of ['a', 'b']) listener.play(id, speaker.streamFor(id))
+    for (const id of ['a', 'b']) listener.play(id, new MediaStream([speaker.trackFor(id)]))
     const measure = async () => {
       const peak = {a: 0, b: 0}
       for (let i = 0; i < 125; i++) {
@@ -38,8 +38,7 @@ try {
   // steady tone partly cancels against its own echo. A 1 kHz tone stands in for someone else.
   const measureMix = loudness => page.evaluate(async loudness => {
     const {VoiceEngine} = await import('/src/audio.ts')
-    window.realConnect ??= AudioNode.prototype.connect
-    const connect = window.realConnect
+    const connect = (window.realConnect ??= AudioNode.prototype.connect)
     let tap
     AudioNode.prototype.connect = function (target, ...rest) {
       if (target instanceof AudioDestinationNode) {
@@ -51,11 +50,22 @@ try {
     const listener = new VoiceEngine()
     listener.setReverb(2.5)
     const studio = new AudioContext()
+    const voices = []
     const speak = (id, source, gain) => {
       const out = studio.createMediaStreamDestination()
-      source.connect(new GainNode(studio, {gain})).connect(out)
+      const direct = new AnalyserNode(studio, {fftSize: 32768, smoothingTimeConstant: 0})
+      const volume = new GainNode(studio, {gain})
+      source.connect(volume).connect(out)
+      volume.connect(direct)
       source.start()
+      const RealAudio = window.Audio
+      window.Audio = function () {
+        const element = new RealAudio()
+        voices.push({element, direct})
+        return element
+      }
       listener.play(id, out.stream)
+      window.Audio = RealAudio
     }
     const {sampleRate} = studio
     const voice = studio.createBuffer(1, sampleRate * 2, sampleRate)
@@ -68,10 +78,14 @@ try {
 
     const wait = ms => new Promise(done => setTimeout(done, ms))
     const levels = () => {
-      const bins = new Float32Array(tap.frequencyBinCount)
-      tap.getFloatFrequencyData(bins)
-      const bin = f => Math.round((f * tap.fftSize) / tap.context.sampleRate)
-      const power = (from, to) => bins.slice(bin(from), bin(to)).reduce((sum, dB) => sum + 10 ** (dB / 10), 0)
+      // Normal speech comes from an audio element, effects from Web Audio. Both reach the ear.
+      const audible = [tap, ...voices.filter(({element}) => !element.muted && element.srcObject).map(({direct}) => direct)]
+      const power = (from, to) => audible.reduce((total, ear) => {
+        const bins = new Float32Array(ear.frequencyBinCount)
+        ear.getFloatFrequencyData(bins)
+        const bin = f => Math.round((f * ear.fftSize) / ear.context.sampleRate)
+        return total + bins.slice(bin(from), bin(to)).reduce((sum, dB) => sum + 10 ** (dB / 10), 0)
+      }, 1e-14)
       return {
         master: 10 * Math.log10(power(200, 850) + power(1150, 4000)),
         other: 10 * Math.log10(power(990, 1010))
@@ -95,33 +109,39 @@ try {
   // Compares low and high tones in a whisper with normal speech.
   const whisper = await page.evaluate(async () => {
     const {VoiceEngine} = await import('/src/audio.ts')
+    const connect = (window.realConnect ??= AudioNode.prototype.connect)
+    let tap
+    AudioNode.prototype.connect = function (target, ...rest) {
+      if (target instanceof AudioDestinationNode) {
+        tap ??= new AnalyserNode(this.context, {fftSize: 32768, smoothingTimeConstant: 0})
+        connect.call(this, tap)
+      }
+      return connect.call(this, target, ...rest)
+    }
     const studio = new AudioContext()
     const out = studio.createMediaStreamDestination()
+    const normal = new AnalyserNode(studio, {fftSize: 32768, smoothingTimeConstant: 0})
     for (const frequency of [120, 1500]) {
+      const volume = new GainNode(studio, {gain: 0.1})
       const tone = new OscillatorNode(studio, {frequency})
-      tone.connect(new GainNode(studio, {gain: 0.1})).connect(out)
+      tone.connect(volume).connect(out)
+      volume.connect(normal)
       tone.start()
     }
-    const realMic = navigator.mediaDevices.getUserMedia
-    navigator.mediaDevices.getUserMedia = async () => out.stream
-    const speaker = new VoiceEngine()
-    await speaker.useMic()
-    navigator.mediaDevices.getUserMedia = realMic
-    const ear = new AnalyserNode(studio, {fftSize: 32768, smoothingTimeConstant: 0})
-    studio.createMediaStreamSource(speaker.streamFor('a')).connect(ear)
-    const level = async () => {
-      await new Promise(done => setTimeout(done, 1500))
+    const listener = new VoiceEngine()
+    listener.play('a', out.stream)
+    listener.setWhispering('a', true)
+    await new Promise(done => setTimeout(done, 1500))
+    const [before, after] = [normal, tap].map(ear => {
       const bins = new Float32Array(ear.frequencyBinCount)
       ear.getFloatFrequencyData(bins)
       return [120, 1500].map(f => {
-        const middle = Math.round((f * ear.fftSize) / studio.sampleRate)
+        const middle = Math.round((f * ear.fftSize) / ear.context.sampleRate)
         return Math.max(...bins.slice(middle - 4, middle + 5))
       })
-    }
-    const normal = await level()
-    speaker.setWhisper('a')
-    const quiet = await level()
-    return {low: quiet[0] - normal[0], high: quiet[1] - normal[1]}
+    })
+    await Promise.all([listener.close(), studio.close()])
+    return {low: after[0] - before[0], high: after[1] - before[1]}
   })
   console.log(`     whisper: 120 Hz ${whisper.low.toFixed(1)} dB, 1500 Hz ${whisper.high.toFixed(1)} dB`)
   check('a whisper is quieter', whisper.high < -4 && whisper.high > -10)
@@ -130,7 +150,7 @@ try {
   // Plays a short burst and times how fast the echo fades.
   const fadeTime = seconds => page.evaluate(async seconds => {
     const {VoiceEngine} = await import('/src/audio.ts')
-    const connect = window.realConnect
+    const connect = (window.realConnect ??= AudioNode.prototype.connect)
     let tap
     AudioNode.prototype.connect = function (target, ...rest) {
       if (target instanceof AudioDestinationNode) {

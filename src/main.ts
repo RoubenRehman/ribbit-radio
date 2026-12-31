@@ -212,6 +212,10 @@ function watchSilence(): void {
   else if (Date.now() - call.lastSpoke >= GOD_SILENCE_MS) publish({god: false})
 }
 
+function sendVoice(session: Session, voice: VoiceEngine, id: string): void {
+  session.sendVoice(id, () => voice.trackFor(id)).catch(error => console.warn('[voice]', error))
+}
+
 async function enter(code: string, isNew: boolean): Promise<void> {
   if (entering || call) return
   lobbyError.textContent = ''
@@ -253,7 +257,7 @@ async function enter(code: string, isNew: boolean): Promise<void> {
         blocked.clear()
         updateBlocked()
         updateStatus()
-        session.sendVoice(id, voice.streamFor(id)).catch(error => console.warn('[voice]', error))
+        sendVoice(session, voice, id)
       },
       onLeave(id) {
         if (call?.whisperTo === id) {
@@ -292,7 +296,10 @@ async function enter(code: string, isNew: boolean): Promise<void> {
       publish({term})
     })
     const whispers = session.channel<{on: boolean}>('whisper')
-    whispers.onMessage(({on}, from) => pond.setWhispersToYou(from, on === true))
+    whispers.onMessage(({on}, from) => {
+      voice.setWhispering(from, on === true)
+      pond.setWhispersToYou(from, on === true)
+    })
     const joined: Call = {
       code,
       voice,
@@ -490,7 +497,9 @@ setInterval(watchSilence, 250)
 micSelect.addEventListener('change', async () => {
   if (!call) return
   try {
-    await call.voice.useMic(micSelect.value)
+    const {voice, session} = call
+    await voice.useMic(micSelect.value)
+    for (const id of pond.ids) if (id !== YOU) sendVoice(session, voice, id)
     setNotice('mic', null)
   } catch (error) {
     setNotice('mic', describeMicError(error))

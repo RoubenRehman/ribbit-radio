@@ -49,7 +49,8 @@ export type Shared<T> = {
 export type Session = {
   myId: Promise<string>
   setProfile(profile: Profile): void
-  sendVoice(to: string, stream: MediaStream): Promise<void>
+  /** Call again when `track` returns a different track. */
+  sendVoice(to: string, track: () => MediaStreamTrack): Promise<void>
   /** Sends the camera to everyone, including people who join later. `null` stops it. */
   setVideo(track: MediaStreamTrack | null): Promise<void>
   channel<T extends Json>(name: string): Channel<T>
@@ -90,8 +91,19 @@ function createBlankVideo(): MediaStreamTrack {
 }
 
 export function joinSession(keys: RoomKeys, profile: Profile, events: SessionEvents): Session {
+  /** Asks for voice in packets of 10 ms instead of 20. Saves about 10 ms and costs some 20 kbps per person. */
+  class QuickVoiceConnection extends RTCPeerConnection {
+    override setRemoteDescription(description: RTCSessionDescriptionInit): Promise<void> {
+      const sdp = description.sdp?.replace(/m=audio[\s\S]*?(?=m=|$)/g, '$&a=ptime:10\r\n')
+      return super.setRemoteDescription({type: description.type, sdp})
+    }
+  }
+
   // 'none' gives every tab its own ID, so a person is always exactly one connection.
-  const room = joinRoom({appId: APP_ID, password: keys.password, identity: 'none'}, keys.roomId)
+  const room = joinRoom(
+    {appId: APP_ID, password: keys.password, identity: 'none', rtcPolyfill: QuickVoiceConnection},
+    keys.roomId
+  )
 
   const report = (error: unknown) => console.warn('[session]', error)
 
@@ -105,6 +117,8 @@ export function joinSession(keys: RoomKeys, profile: Profile, events: SessionEve
     asked: PromiseWithResolvers<void>
     heard: PromiseWithResolvers<void>
     hasVoice: boolean
+    isSending?: boolean
+    voiceSender?: RTCRtpSender
     videoSender?: RTCRtpSender
   }
   const peers = new Map<string, Peer>()
@@ -178,17 +192,23 @@ export function joinSession(keys: RoomKeys, profile: Profile, events: SessionEve
   return {
     myId,
     setProfile: next => void profiles.set(next).catch(report),
-    async sendVoice(to, stream) {
+    async sendVoice(to, track) {
       const other = peer(to)
+      if (other.voiceSender) return other.voiceSender.replaceTrack(track())
+      if (other.isSending) return // It picks up the current track by itself.
+      other.isSending = true
       if ((await myId) < to) await other.asked.promise
       while ((await myId) > to && !other.hasVoice) {
         if (peers.get(to) !== other) return // They left.
         await voiceRequest.send(true, {target: to})
         await Promise.race([other.heard.promise, new Promise(done => setTimeout(done, 500))])
       }
-      await room.addStream(new MediaStream([...stream.getAudioTracks(), blankVideo]), {target: to})
+      const voice = track()
+      await room.addStream(new MediaStream([voice, blankVideo]), {target: to})
       const connection = Object.values(room.getPeers()).find(({userId}) => userId === to)?.connection
       other.videoSender = connection?.getSenders().find(sender => sender.track === blankVideo)
+      other.voiceSender = connection?.getSenders().find(sender => sender.track === voice)
+      await other.voiceSender?.replaceTrack(track())
       await updateVideo()
     },
     async setVideo(track) {

@@ -98,6 +98,10 @@ try {
   await press(ana, 'Cy', '.whisper')
   check('everyone hears them again afterwards', await all([hears(bo, 'Ana'), hears(cy, 'Ana')]))
 
+  await ana.select('#mic', await ana.$eval('#mic', el => el.options[el.options.length - 1].value))
+  await pause(1000)
+  check('switching microphones keeps the voice', (await all([hears(bo, 'Ana'), hears(cy, 'Ana')])) && (await peak(bo, 'Ana')) > 0)
+
   // All at once, because simultaneous changes are what used to break connections.
   await Promise.all([ana, bo, cy].map(page => page.click('#camera')))
   check('everyone sees everyone’s camera', await all(everyone.map(([page, name]) => watches(page, name))))

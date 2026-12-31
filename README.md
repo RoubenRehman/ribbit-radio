@@ -9,8 +9,8 @@ files, and the voices travel directly between browsers.
 - `src/code.ts` makes and checks session codes, and stretches a code into a room ID and password.
 - `src/session.ts` finds the other browsers through public Nostr relays, using
   [Trystero](https://github.com/dmotz/trystero), and sends voice and messages. Nothing else imports Trystero.
-- `src/audio.ts` runs the mic and incoming voices through Web Audio. Each listener gets their own
-  stream, so audio can be limited to chosen people.
+- `src/audio.ts` sends the raw mic and plays voices through plain audio elements, because Web Audio adds
+  about 60 ms. Web Audio only handles the meters, Voice of God, dimming and whispers.
 - `src/master.ts` decides who the room master is. Every browser works it out from what each person
   publishes, so nothing has to keep track centrally. The master can turn on Voice of God, which each
   listener's browser mixes for itself. Loudness and dimming are constants in `src/audio.ts`.
@@ -46,5 +46,5 @@ Pushing to `main` tests, builds and deploys the site.
 
 ## Self-hosting behind Traefik
 
-`npm run build`, then `docker build -t ribbit-radio:0.4.0 .` on the host and `docker compose up -d`.
+`npm run build`, then `docker build -t ribbit-radio:0.4.1 .` on the host and `docker compose up -d`.
 `compose.yaml` expects a Traefik network called `frontend` and a certificate resolver called `cloudflare`.
