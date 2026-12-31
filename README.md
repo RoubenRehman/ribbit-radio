@@ -40,11 +40,12 @@ npm run e2e     # a real call between Chromium and Firefox over the public relay
 ```
 
 `npm run e2e` needs a build first, and both browsers on your `PATH` or in `CHROMIUM` and `FIREFOX`.
-On NixOS: `nix shell nixpkgs#chromium -c npm run e2e`.
+The tests never use your real sound devices. Firefox gets a dummy one, which needs `pulseaudio` on your
+`PATH` or in `PULSEAUDIO`. On NixOS: `nix shell nixpkgs#chromium nixpkgs#pulseaudio -c npm run e2e`.
 
 Pushing to `main` tests, builds and deploys the site.
 
 ## Self-hosting behind Traefik
 
-`npm run build`, then `docker build -t ribbit-radio:0.4.1 .` on the host and `docker compose up -d`.
+`npm run build`, then `docker build -t ribbit-radio:0.4.2 .` on the host and `docker compose up -d`.
 `compose.yaml` expects a Traefik network called `frontend` and a certificate resolver called `cloudflare`.

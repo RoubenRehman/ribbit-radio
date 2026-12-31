@@ -49,11 +49,13 @@ export class Music {
   private readonly input = $<HTMLInputElement>('track-link')
   private readonly status = $('track-status')
   private readonly volume = $<HTMLInputElement>('music-volume')
+  private readonly repeatButton = $<HTMLButtonElement>('repeat')
   private readonly screen = $('player')
   private readonly screenButton = $<HTMLButtonElement>('toggle-player')
 
   private readonly tracks: Shared<Track[]>
   private readonly playback: Shared<Playback>
+  private readonly repeat: Shared<boolean>
   private player: YT.Player | null = null
   private creating = false
   private loaded: string | null = null
@@ -70,6 +72,8 @@ export class Music {
   constructor(private readonly room: Room) {
     this.tracks = room.session.shared('tracks', (v): v is Track[] => Array.isArray(v) && v.every(isTrack))
     this.playback = room.session.shared('playback', isPlayback)
+    this.repeat = room.session.shared('repeat', (v): v is boolean => typeof v === 'boolean')
+    this.repeat.onChange(() => this.showPlayback())
     this.tracks.onChange(() => this.showTracks())
     this.playback.onChange(() => this.refresh())
 
@@ -84,6 +88,7 @@ export class Music {
       void this.add()
     })
     this.input.addEventListener('input', () => (this.status.textContent = ''))
+    this.repeatButton.addEventListener('click', () => this.repeat.set(() => !this.repeats).catch(console.warn))
     this.screenButton.addEventListener('click', () => this.showScreen(this.screen.inert))
     this.showScreen(false)
     this.showTracks()
@@ -104,6 +109,10 @@ export class Music {
 
   private get current(): Track[] {
     return this.tracks.get() ?? []
+  }
+
+  private get repeats(): boolean {
+    return this.repeat.get() ?? true
   }
 
   private get storageKey(): string {
@@ -260,7 +269,7 @@ export class Music {
           if (state === PLAYING) this.room.notify('music', null)
           const playback = this.playback.get()
           if (state === ENDED && playback?.playing && playback.id === this.loaded && this.room.isMaster()) {
-            this.publish({id: playback.id, playing: false, position: 0})
+            this.publish({id: playback.id, playing: this.repeats, position: 0})
           }
         },
         onBlocked: () => {
@@ -288,7 +297,7 @@ export class Music {
     const isMaster = this.room.isMaster()
     const tracks = this.current
     this.section.hidden = !isMaster && !tracks.length
-    this.form.hidden = !isMaster
+    this.form.hidden = this.repeatButton.hidden = !isMaster
     $('music-options').hidden = !tracks.length
     this.list.replaceChildren(...tracks.map(track => this.createRow(track, isMaster)))
     if (isMaster && this.tracks.get()) sessionStorage.setItem(this.storageKey, JSON.stringify(tracks))
@@ -323,6 +332,7 @@ export class Music {
   }
 
   private showPlayback(): void {
+    this.repeatButton.setAttribute('aria-pressed', String(this.repeats))
     const playback = this.playback.get()
     for (const row of this.list.children as HTMLCollectionOf<HTMLLIElement>) {
       const isPlaying = playback?.id === row.dataset.id && playback!.playing

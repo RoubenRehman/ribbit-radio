@@ -113,10 +113,24 @@ try {
   check('only one plays at a time', await all([ana, bo, cy].map(page => until(page, `document.querySelectorAll('#tracks .playing').length === 1 && document.querySelector('#tracks .playing').dataset.id === '${ZOO}' && document.querySelectorAll('#player iframe').length === 1`))))
   await inSync('switching keeps everyone together', [ana, bo, cy])
 
+  const nearEnd = page => page.frames().find(f => /youtube(-nocookie)?\.com\/embed/.test(f.url())).evaluate(() => {
+    const video = document.querySelector('video')
+    video.currentTime = video.duration - 3
+  })
+  check('repeat is on by default, for the master only', (await ana.$eval('#repeat', el => el.checkVisibility() && el.getAttribute('aria-pressed') === 'true')) && !(await bo.$eval('#repeat', el => el.checkVisibility())))
+  await nearEnd(ana)
+  await pause(5500)
+  const restarted = await Promise.all([ana, bo, cy].map(real))
+  check(`the song starts over (${restarted.map(s => s?.time.toFixed(1))} s)`, restarted.every(s => s && !s.paused && s.time < 8))
+  await inSync('repeating keeps everyone together', [ana, bo, cy])
+
   await ana.reload()
   check('the music goes on when the master drops out', await all([bo, cy].map(page => until(page, `!!document.querySelector('#tracks .playing') && !!document.querySelector('.master')`))))
   await ana.click('#join button')
   check('a returning master gets list and controls back', await until(ana, `document.querySelectorAll('#tracks .play').length === 2`))
+  await ana.click('#repeat')
+  await inSync('the returning master is in step again', [ana, bo])
+  await nearEnd(ana)
   check('the end of a song is noticed', await until(ana, `!document.querySelector('#tracks .playing')`))
 } catch (error) {
   console.error(error)
