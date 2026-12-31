@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {completeCode, deriveRoomKeys, generateCode, lists, parseCode} from '../src/code'
+import {deriveRoomKeys, generateCode, lists, parseCode} from '../src/code'
 
 describe('word lists', () => {
   it.each(lists.map((list, i) => [i, list] as const))('list %i has 512 unique plain words', (_, list) => {
@@ -31,21 +31,6 @@ describe('session codes', () => {
 
   it.each(['', '   ', 'grumpy-owlbear', 'grumpy-owlbear-hoards-turnips-turnips'])('rejects %j', input => {
     expect(parseCode(input).ok).toBe(false)
-  })
-})
-
-describe('completion', () => {
-  it('completes the word being typed', () => {
-    expect(completeCode('grumpy-owlb')).toEqual(['grumpy-owlbear'])
-  })
-
-  it('moves to the next list after a separator', () => {
-    expect(completeCode('grumpy owlbear hoards turn')).toEqual(['grumpy-owlbear-hoards-turnips'])
-    expect(completeCode('grumpy-')).toHaveLength(8)
-  })
-
-  it('stops after four words', () => {
-    expect(completeCode('grumpy-owlbear-hoards-turnips-')).toEqual([])
   })
 })
 

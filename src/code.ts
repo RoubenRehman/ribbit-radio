@@ -31,19 +31,6 @@ export function parseCode(input: string): ParsedCode {
   return {ok: true, code: words.join('-')}
 }
 
-/** Completions for the word being typed, each returned as the whole input so far. */
-export function completeCode(input: string, limit = 8): string[] {
-  const words = split(input)
-  if (/[^a-zA-Z]$/.test(input)) words.push('')
-  const list = lists[words.length - 1]
-  if (!list) return []
-  const partial = words.pop()!
-  return list
-    .filter(word => word.startsWith(partial) && word !== partial)
-    .slice(0, limit)
-    .map(word => [...words, word].join('-'))
-}
-
 const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
 
 /**

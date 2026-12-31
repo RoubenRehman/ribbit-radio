@@ -3,7 +3,7 @@ import '@fontsource/alegreya-sans/latin-400.css'
 import '@fontsource/alegreya-sans/latin-700.css'
 import './style.css'
 import {VoiceEngine, describeMicError} from './audio'
-import {completeCode, deriveRoomKeys, generateCode, parseCode} from './code'
+import {deriveRoomKeys, generateCode, parseCode} from './code'
 import {Pond} from './pond'
 import {joinSession, type Profile, type Session} from './session'
 
@@ -15,7 +15,6 @@ const nameInput = $<HTMLInputElement>('name')
 const codeInput = $<HTMLInputElement>('code')
 const createButton = $<HTMLButtonElement>('create')
 const joinForm = $<HTMLFormElement>('join')
-const completions = $<HTMLDataListElement>('completions')
 const lobbyStatus = $('lobby-status')
 const lobbyError = $('lobby-error')
 const notices = $('notices')
@@ -181,10 +180,7 @@ joinForm.addEventListener('submit', event => {
   else lobbyError.textContent = parsed.reason
 })
 
-codeInput.addEventListener('input', () => {
-  lobbyError.textContent = ''
-  completions.replaceChildren(...completeCode(codeInput.value).map(code => new Option(code, code)))
-})
+codeInput.addEventListener('input', () => (lobbyError.textContent = ''))
 
 nameInput.addEventListener('change', () => localStorage.setItem(NAME_KEY, nameInput.value.trim()))
 
