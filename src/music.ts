@@ -1,3 +1,4 @@
+import {$, createButton} from './dom'
 import type {Session, Shared} from './session'
 import {createPlayer, findVideoIds, isTrack, lookUp, thumbnailOf, type Track} from './youtube'
 
@@ -39,8 +40,6 @@ export type Room = {
   isHere(id: string): boolean
   notify(key: string, message: string | null): void
 }
-
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
 export class Music {
   private readonly section = $('music')
@@ -316,17 +315,9 @@ export class Music {
     name.textContent = title
     row.append(image, name)
     if (isMaster) {
-      const play = document.createElement('button')
-      play.type = 'button'
-      play.className = 'play'
-      play.addEventListener('click', () => this.toggle(id))
-      const remove = document.createElement('button')
-      remove.type = 'button'
-      remove.className = 'remove'
-      remove.textContent = 'Remove'
+      const remove = createButton('Remove', 'remove', () => this.remove(id))
       remove.setAttribute('aria-label', `Remove ${title}`)
-      remove.addEventListener('click', () => this.remove(id))
-      row.append(play, remove)
+      row.append(createButton('Play', 'play', () => this.toggle(id)), remove)
     }
     return row
   }

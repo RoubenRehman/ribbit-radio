@@ -5,18 +5,18 @@ import './style.css'
 import {VoiceEngine, describeMicError} from './audio'
 import {describeCameraError, openCamera} from './camera'
 import {deriveRoomKeys, generateCode, parseCode, splitCode} from './code'
+import {CodeBoxes} from './code-boxes'
 import {Dice, firstSkin} from './dice'
+import {$} from './dom'
 import {masterOf} from './master'
 import {Music} from './music'
 import {Pond} from './pond'
 import {MAX_REVERB, joinSession, type Channel, type Profile, type Session} from './session'
 
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
-
 const lobby = $('lobby')
 const roomView = $('room')
 const nameInput = $<HTMLInputElement>('name')
-const codeBoxes = [...$('code').querySelectorAll('input')]
+const codeBoxes = new CodeBoxes($('code'), () => (lobbyError.textContent = ''))
 const createButton = $<HTMLButtonElement>('create')
 const joinForm = $<HTMLFormElement>('join')
 const lobbyStatus = $('lobby-status')
@@ -425,53 +425,16 @@ createButton.addEventListener('click', () => void enter(generateCode(), true))
 
 joinForm.addEventListener('submit', event => {
   event.preventDefault()
-  const empty = codeBoxes.find(box => !box.value.trim())
+  const empty = codeBoxes.firstEmpty
   if (empty) {
     lobbyError.textContent = 'Fill in all four words.'
     empty.focus()
     return
   }
-  const parsed = parseCode(codeBoxes.map(box => box.value).join('-'))
+  const parsed = parseCode(codeBoxes.code)
   if (parsed.ok) void enter(parsed.code, false)
   else lobbyError.textContent = parsed.reason
 })
-
-/** Puts words into the boxes and moves on to the next one. A full code always starts at the first. */
-function fillCode(words: string[], from = 0): void {
-  if (words.length >= codeBoxes.length) from = 0
-  words.slice(0, codeBoxes.length - from).forEach((word, i) => (codeBoxes[from + i]!.value = word))
-}
-
-function fillAndMoveOn(words: string[], from: number): void {
-  fillCode(words, from)
-  const next = words.length >= codeBoxes.length ? codeBoxes.length : from + words.length
-  const box = codeBoxes[Math.min(next, codeBoxes.length - 1)]!
-  box.focus()
-  box.select()
-}
-
-for (const [i, box] of codeBoxes.entries()) {
-  box.addEventListener('paste', event => {
-    const words = splitCode(event.clipboardData?.getData('text') ?? '')
-    if (words.length < 2) return
-    event.preventDefault()
-    lobbyError.textContent = ''
-    fillAndMoveOn(words, i)
-  })
-  // Space and dash move on like Tab does. Also catches phone keyboards that paste without a paste event.
-  box.addEventListener('input', () => {
-    lobbyError.textContent = ''
-    if (!/[^a-z]/i.test(box.value)) return
-    const words = splitCode(box.value)
-    if (words.length) fillAndMoveOn(words, i)
-    else box.value = ''
-  })
-  box.addEventListener('keydown', event => {
-    if (event.key !== 'Backspace' || box.value || i === 0) return
-    event.preventDefault()
-    codeBoxes[i - 1]!.focus()
-  })
-}
 
 nameInput.addEventListener('change', () => localStorage.setItem(NAME_KEY, nameInput.value.trim()))
 
@@ -545,13 +508,13 @@ window.addEventListener('pageshow', event => {
   if (event.persisted && call) location.reload()
 })
 window.addEventListener('hashchange', () => {
-  if (!call) fillCode(splitCode(codeFromUrl()))
+  if (!call) codeBoxes.fill(splitCode(codeFromUrl()))
 })
 
 reverbSlider.valueAsNumber = savedReverb()
 showReverb()
 nameInput.value = localStorage.getItem(NAME_KEY) ?? ''
-fillCode(splitCode(codeFromUrl()))
+codeBoxes.fill(splitCode(codeFromUrl()))
 if (!navigator.mediaDevices || !window.RTCPeerConnection || !crypto.subtle) {
   createButton.disabled = true
   joinForm.querySelector('button')!.disabled = true

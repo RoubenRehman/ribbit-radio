@@ -1,6 +1,9 @@
 {
   "name": "ribbit-radio",
   "private": true,
+  "description": "Voice chat for a D&D party, straight from browser to browser",
+  "license": "MIT",
+  "repository": "github:RoubenRehman/ribbit-radio",
   "type": "module",
   "scripts": {
     "dev": "vite",

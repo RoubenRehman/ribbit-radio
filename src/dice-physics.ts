@@ -48,8 +48,11 @@ const shapes = new Map<Solid, Shape>()
 export function shapeOf(solid: Solid): Shape {
   const known = shapes.get(solid)
   if (known) return known
-  const vertices = cornersOf(solid).map(([x, y, z]) => new Vec3(x, y, z).unit().scale(RADIUS[solid]))
-  if (solid === 'd10') cornersOf(solid).forEach(([x, y, z], i) => vertices[i]!.set(x!, y!, z!).scale(RADIUS.d10, vertices[i]!))
+  const vertices = cornersOf(solid).map(([x, y, z]) => {
+    const corner = new Vec3(x, y, z)
+    // All corners of the other solids are equally far from the middle.
+    return (solid === 'd10' ? corner : corner.unit()).scale(RADIUS[solid])
+  })
   const faces: number[][] = []
   const normals: Vec3[] = []
   for (let a = 0; a < vertices.length; a++) {

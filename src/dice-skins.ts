@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import {randomFrom} from './dice-physics'
+import {SKIN_NAMES, type SkinName} from './dice-rules'
 
 type Look = {material: THREE.MeshPhysicalMaterialParameters; ink: string; halo: string}
 type Color = [number, number, number]
@@ -122,14 +123,13 @@ const flakes = (seed: number, tilt: number) =>
 const bumps = (height: (u: number, v: number) => number) =>
   paint((u, v) => Array(3).fill(255 * height(u, v)) as Color, false)
 
-// Same order as SKIN_NAMES.
-const looks: (() => Look)[] = [
-  () => ({
+const looks: Record<SkinName, () => Look> = {
+  'Dragon gold': () => ({
     material: {color: '#ffbf3a', metalness: 1, roughness: 0.22, bumpMap: bumps(noise(1, 14, 1)), bumpScale: 5},
     ink: '#3a1d00',
     halo: '#ffe9a8'
   }),
-  () => ({
+  'Midnight glitter': () => ({
     material: {
       map: draw('#14235f', true, context =>
         scatter(context, 2, 4500, [6, 15], 5, random => ['#1b2f85', '#2c4bb8', '#0f1a4d', '#5d7fe6', '#c9d6ff'][Math.floor(random() ** 1.6 * 5)]!)
@@ -142,7 +142,7 @@ const looks: (() => Look)[] = [
     ink: '#ffffff',
     halo: '#0a1238'
   }),
-  () => ({
+  'Bog slime': () => ({
     material: {
       map: draw('#4f9e1c', true, context => {
         scatter(context, 3, 90, [8, 42], 28, () => 'rgb(170 235 70 / 0.35)')
@@ -158,7 +158,7 @@ const looks: (() => Look)[] = [
     ink: '#102b04',
     halo: '#d8ff8a'
   }),
-  () => ({
+  'Ruby glitter': () => ({
     material: {
       map: draw('#a00c2c', true, context =>
         scatter(context, 6, 4500, [6, 15], 5, random => ['#c4123a', '#e8315a', '#7a0620', '#ff8fa6'][Math.floor(random() ** 1.5 * 4)]!)
@@ -171,7 +171,7 @@ const looks: (() => Look)[] = [
     ink: '#fff3d6',
     halo: '#4d0012'
   }),
-  () => {
+  Pearl: () => {
     const [cloud, glow] = [noise(7, 3, 2), noise(18, 3, 2)]
     return {
       material: {
@@ -193,7 +193,7 @@ const looks: (() => Look)[] = [
       halo: '#ffffff'
     }
   },
-  () => {
+  'Molten rock': () => {
     const cracks = veins(8, 4, 0.055)
     const rock = noise(9, 12)
     return {
@@ -210,7 +210,7 @@ const looks: (() => Look)[] = [
       halo: '#2b0a00'
     }
   },
-  () => {
+  'Rose marble': () => {
     const [cloud, thin, gold] = [noise(10, 3), veins(11, 3, 0.05), veins(12, 2, 0.018)]
     return {
       material: {
@@ -227,7 +227,7 @@ const looks: (() => Look)[] = [
       halo: '#fff4f2'
     }
   },
-  () => {
+  'Old copper': () => {
     const patina = noise(13, 5)
     const amount = (u: number, v: number) => smooth(0.47, 0.6, patina(u, v))
     return {
@@ -244,7 +244,7 @@ const looks: (() => Look)[] = [
       halo: '#ffe0c4'
     }
   },
-  () => {
+  Nebula: () => {
     const [cloud, glow] = [noise(14, 3), noise(15, 4)]
     const map = paint((u, v) =>
       mixColor(mixColor([24, 8, 58], [122, 38, 190], smooth(0.35, 0.65, cloud(u, v))), [255, 105, 200], smooth(0.52, 0.78, glow(u, v)))
@@ -257,7 +257,7 @@ const looks: (() => Look)[] = [
       halo: '#1a0638'
     }
   },
-  () => {
+  'Beetle shell': () => {
     // Sines of whole turns, so that the bands meet at the edges.
     const band = (u: number, v: number) => 0.5 + 0.5 * Math.sin(TAU * (u + v) + 1.2 * Math.sin(TAU * v))
     return {
@@ -276,7 +276,7 @@ const looks: (() => Look)[] = [
       halo: '#02191c'
     }
   }
-]
+}
 
 export type Skin = {material: THREE.MeshPhysicalMaterial; edge: THREE.LineBasicMaterial; ink: string; halo: string}
 const made = new Map<number, Skin>()
@@ -284,7 +284,7 @@ const made = new Map<number, Skin>()
 export function skinOf(index: number): Skin {
   let skin = made.get(index)
   if (!skin) {
-    const {material, ink, halo} = looks[index]!()
+    const {material, ink, halo} = looks[SKIN_NAMES[index]!]()
     const edge = new THREE.LineBasicMaterial({color: halo, transparent: true, opacity: 0.45})
     skin = {material: new THREE.MeshPhysicalMaterial(material), edge, ink, halo}
     made.set(index, skin)

@@ -1,12 +1,10 @@
 // Video, whispering and the join box, between separate browsers over the public relays.
 // Run `npm run build` first. Set URL to test a deployed copy instead.
-import {preview} from 'vite'
-import {allowMic, check, chromium, firefox, until} from './browsers.mjs'
+import {all, allowMic, check, chromium, firefox, openSite, pause, until} from './browsers.mjs'
 
 const shots = process.env.SHOTS
-// On ::1, Firefox finds no network addresses to offer and every connection fails.
-const server = process.env.URL ? null : await preview({preview: {port: 0, host: '127.0.0.1'}, logLevel: 'error'})
-const url = process.env.URL ?? `http://127.0.0.1:${server.httpServer.address().port}/`
+const site = await openSite()
+const {url} = site
 const browsers = await Promise.all([chromium([allowMic]), chromium([allowMic]), firefox()])
 const [ana, bo, cy] = await Promise.all(browsers.map(browser => browser.newPage()))
 for (const page of [ana, bo, cy]) {
@@ -15,8 +13,6 @@ for (const page of [ana, bo, cy]) {
 
 const row = name => `[...document.querySelectorAll('#pond li')].find(li => li.querySelector('.name').textContent.replace(' (you)', '') === '${name}')`
 const hears = (page, name) => until(page, `${row(name)}?.classList.contains('speaking')`)
-const pause = ms => new Promise(done => setTimeout(done, ms))
-const all = async promises => (await Promise.all(promises)).every(Boolean)
 const press = (page, name, selector) => page.evaluate(`${row(name)}.querySelector('${selector}').click()`)
 /** The loudest someone gets on a page within a while. */
 const peak = (page, name, ms = 2500) => page.evaluate(`(async () => {
@@ -141,5 +137,5 @@ try {
   process.exitCode = 1
 } finally {
   await Promise.all(browsers.map(browser => browser.close()))
-  await server?.close()
+  await site.close()
 }

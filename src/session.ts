@@ -95,7 +95,8 @@ function createBlankVideo(): MediaStreamTrack {
 }
 
 export function joinSession(keys: RoomKeys, profile: Profile, events: SessionEvents): Session {
-  /** Asks for voice in packets of 10 ms instead of 20. Saves about 10 ms and costs some 20 kbps per person. */
+  // Asks for voice in packets of 10 ms instead of 20. Saves about 10 ms and costs some 20 kbps per person.
+  // Defined in here so that browsers without WebRTC still get to show their error message.
   class QuickVoiceConnection extends RTCPeerConnection {
     override setRemoteDescription(description: RTCSessionDescriptionInit): Promise<void> {
       const sdp = description.sdp?.replace(/m=audio[\s\S]*?(?=m=|$)/g, '$&a=ptime:10\r\n')

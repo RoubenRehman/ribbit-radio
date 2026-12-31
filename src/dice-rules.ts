@@ -13,7 +13,7 @@ export const SKIN_NAMES = [
   'Nebula',
   'Beetle shell'
 ] as const
-export const SKIN_COUNT = SKIN_NAMES.length
+export type SkinName = (typeof SKIN_NAMES)[number]
 
 /** A random skin, one that isn't taken if possible. */
 export function freeSkin(taken: number[]): number {
@@ -51,7 +51,7 @@ export function createRoll(die: Die, skin: number): Roll {
 }
 
 export const isSkin = (value: unknown): value is number =>
-  Number.isInteger(value) && (value as number) >= 0 && (value as number) < SKIN_COUNT
+  Number.isInteger(value) && (value as number) >= 0 && (value as number) < SKIN_NAMES.length
 
 export function isRoll(value: unknown): value is Roll {
   const roll = value as Roll | null

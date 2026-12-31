@@ -3,6 +3,7 @@ import {existsSync, mkdtempSync, rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {delimiter, join} from 'node:path'
 import puppeteer from 'puppeteer-core'
+import {preview} from 'vite'
 
 const onPath = name =>
   process.env.PATH.split(delimiter).map(dir => join(dir, name)).find(existsSync) ?? name
@@ -64,6 +65,17 @@ export const firefox = async () =>
 export function check(label, ok) {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}`)
   if (!ok) process.exitCode = 1
+}
+
+export const pause = ms => new Promise(done => setTimeout(done, ms))
+export const all = async promises => (await Promise.all(promises)).every(Boolean)
+
+/** Serves the build, or uses the deployed copy at URL. */
+export async function openSite() {
+  if (process.env.URL) return {url: process.env.URL, close: async () => {}}
+  // On ::1, Firefox finds no network addresses to offer and every connection fails.
+  const server = await preview({preview: {port: 0, host: '127.0.0.1'}, logLevel: 'error'})
+  return {url: `http://127.0.0.1:${server.httpServer.address().port}/`, close: () => server.close()}
 }
 
 export const until = (page, fn, ...args) =>

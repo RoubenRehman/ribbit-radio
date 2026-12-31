@@ -1,5 +1,4 @@
-import type {Roll} from './dice-rules'
-import {totalOf} from './dice-rules'
+import {totalOf, type Roll} from './dice-rules'
 
 const CONFETTI_MS = 4500
 const STORM_MS = 1100

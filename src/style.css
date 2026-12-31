@@ -57,6 +57,7 @@ label { display: block; margin-bottom: 0.3rem; }
 main:has(> #room:not([hidden])) { max-width: 78rem; padding-top: 1.25rem; }
 main:has(> #room:not([hidden])) h1 { margin-bottom: 0.5rem; font-size: 2rem; }
 
+/* Lobby */
 #lobby { max-width: 34rem; }
 .intro { margin-bottom: 2rem; color: var(--reed); }
 #create { width: 100%; margin: 1rem 0 2rem; }
@@ -67,11 +68,13 @@ main:has(> #room:not([hidden])) h1 { margin-bottom: 0.5rem; font-size: 2rem; }
 #join button { width: 100%; margin-top: 0.75rem; }
 #lobby-status:not(:empty), #lobby-error:not(:empty) { margin-top: 1rem; }
 
+/* Room */
 .code { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; margin-bottom: 1rem; }
 .code h2 { margin: 0; font-size: 1.5rem; line-height: 1.2; overflow-wrap: anywhere; user-select: all; }
 #notices p { margin-bottom: 0.75rem; }
 #room-status { max-width: 34rem; color: var(--reed); }
 
+/* People */
 #pond {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
@@ -81,8 +84,15 @@ main:has(> #room:not([hidden])) h1 { margin-bottom: 0.5rem; font-size: 2rem; }
   margin: 1.5rem 0 2.5rem;
   padding: 0;
 }
-#pond li { --level: 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
-#pond svg { width: 100%; max-width: 10rem; }
+#pond li {
+  --level: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  transition: opacity 0.25s;
+}
+#pond svg { width: 100%; max-width: 10rem; transition: transform 0.25s; transform-origin: 50% 85%; }
 .pad { fill: #3f7a54; }
 .skin { fill: var(--skin); }
 .eye { fill: var(--cream); }
@@ -98,14 +108,15 @@ main:has(> #room:not([hidden])) h1 { margin-bottom: 0.5rem; font-size: 2rem; }
 .speaking .name { color: var(--moss); }
 .state { min-height: 1.45em; color: var(--clay); }
 
-#pond li { transition: opacity 0.25s; }
-#pond svg { transition: transform 0.25s; transform-origin: 50% 85%; }
 .crown { display: none; fill: var(--gold); }
 .master .crown { display: block; }
 .master .state { color: var(--gold); }
 .god svg { transform: scale(1.18); }
 .god .pad { fill: var(--gold); }
 .dimmed { opacity: 0.45; }
+/* The master still needs the buttons of the others. */
+.am-master .dimmed { opacity: 1; }
+.am-master .dimmed :is(svg, video) { opacity: 0.45; }
 .hand-over, .whisper { margin-top: 0.4rem; min-height: 2.25rem; padding: 0.2rem 0.6rem; font-size: 0.9rem; }
 .hand-over { display: none; }
 .am-master .hand-over { display: block; }
@@ -129,11 +140,8 @@ main:has(> #room:not([hidden])) h1 { margin-bottom: 0.5rem; font-size: 2rem; }
 #pond .on-camera.speaking video { outline-color: var(--moss); }
 #pond .on-camera.god video { outline-color: var(--gold); }
 #pond [data-you] video { transform: scaleX(-1); }
-.am-master .dimmed { opacity: 1; }
-.am-master .dimmed :is(svg, video) { opacity: 0.45; }
-#repeat[aria-pressed='true'] { background: var(--moss); border-color: var(--moss); color: var(--deep); }
-#god[aria-pressed='true'] { background: var(--gold); border-color: var(--gold); color: var(--deep); }
 
+/* Handing over */
 dialog {
   max-width: 26rem;
   padding: 1.5rem;
@@ -146,12 +154,14 @@ dialog::backdrop { background: rgb(6 20 18 / 0.7); }
 dialog h2 { margin: 0 0 0.5rem; font-size: 1.4rem; line-height: 1.2; overflow-wrap: anywhere; }
 dialog .row { justify-content: flex-end; margin-top: 1.5rem; }
 
+/* Music */
 #music { max-width: 48rem; margin-bottom: 2rem; }
 #music h2 { margin: 0 0 0.5rem; font-size: 1.4rem; line-height: 1.2; }
 #track-status { margin-top: 0.4rem; color: var(--clay); }
 #music-options { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0.75rem 0; }
 #music-options label { margin: 0; }
 #music-options input { flex: 1; min-width: 7rem; padding: 0; border: 0; background: none; accent-color: var(--moss); }
+#repeat[aria-pressed='true'] { background: var(--moss); border-color: var(--moss); color: var(--deep); }
 #player { width: 320px; max-width: 100%; margin-bottom: 0.75rem; }
 #player iframe { display: block; max-width: 100%; border: 0; border-radius: 8px; }
 /* Still there and playing, just not visible. */
@@ -165,6 +175,7 @@ dialog .row { justify-content: flex-end; margin-top: 1.5rem; }
 #tracks .playing .title { color: var(--moss); font-weight: 700; }
 #tracks button { min-height: 2.25rem; padding: 0.2rem 0.6rem; font-size: 0.9rem; }
 
+/* Controls */
 .controls {
   position: sticky;
   bottom: 0;
@@ -180,12 +191,14 @@ dialog .row { justify-content: flex-end; margin-top: 1.5rem; }
 .mic { flex: 1; min-width: 9rem; }
 #whisper-status { flex-basis: 100%; font-weight: 700; }
 #whisper-status:empty { display: none; }
+#god[aria-pressed='true'] { background: var(--gold); border-color: var(--gold); color: var(--deep); }
 #master-controls { flex-basis: 100%; display: flex; align-items: center; gap: 0.75rem; }
 #master-controls label { margin: 0; }
 #master-controls input { flex: 1; padding: 0; border: 0; background: none; accent-color: var(--gold); }
 #master-controls output { min-width: 3rem; text-align: right; font-variant-numeric: tabular-nums; }
 #mute { min-width: 6.5rem; }
 
+/* Dice */
 #dice-bar { flex-basis: 100%; display: flex; align-items: center; gap: 0.75rem; }
 #dice { display: flex; flex: 1; gap: 0.25rem; max-width: 34rem; }
 #dice button, #skins button {

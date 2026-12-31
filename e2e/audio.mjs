@@ -7,6 +7,21 @@ await server.listen()
 const browser = await chromium([allowMic, '--autoplay-policy=no-user-gesture-required'])
 try {
   const page = await browser.newPage()
+  // Gives access to everything the next VoiceEngine sends from Web Audio to the speakers.
+  await page.evaluateOnNewDocument(() => {
+    const {connect} = AudioNode.prototype
+    window.tapSpeakers = options => {
+      let tap
+      AudioNode.prototype.connect = function (target, ...rest) {
+        if (target instanceof AudioDestinationNode) {
+          tap ??= new AnalyserNode(this.context, options)
+          connect.call(this, tap)
+        }
+        return connect.call(this, target, ...rest)
+      }
+      return () => tap
+    }
+  })
   await page.goto(server.resolvedUrls.local[0])
   const peaks = await page.evaluate(async () => {
     const {VoiceEngine} = await import('/src/audio.ts')
@@ -38,15 +53,7 @@ try {
   // steady tone partly cancels against its own echo. A 1 kHz tone stands in for someone else.
   const measureMix = loudness => page.evaluate(async loudness => {
     const {VoiceEngine} = await import('/src/audio.ts')
-    const connect = (window.realConnect ??= AudioNode.prototype.connect)
-    let tap
-    AudioNode.prototype.connect = function (target, ...rest) {
-      if (target instanceof AudioDestinationNode) {
-        tap ??= new AnalyserNode(this.context, {fftSize: 32768, smoothingTimeConstant: 0})
-        connect.call(this, tap)
-      }
-      return connect.call(this, target, ...rest)
-    }
+    const speakers = window.tapSpeakers({fftSize: 32768, smoothingTimeConstant: 0})
     const listener = new VoiceEngine()
     listener.setReverb(2.5)
     const studio = new AudioContext()
@@ -79,7 +86,7 @@ try {
     const wait = ms => new Promise(done => setTimeout(done, ms))
     const levels = () => {
       // Normal speech comes from an audio element, effects from Web Audio. Both reach the ear.
-      const audible = [tap, ...voices.filter(({element}) => !element.muted && element.srcObject).map(({direct}) => direct)]
+      const audible = [speakers(), ...voices.filter(({element}) => !element.muted && element.srcObject).map(({direct}) => direct)]
       const power = (from, to) => audible.reduce((total, ear) => {
         const bins = new Float32Array(ear.frequencyBinCount)
         ear.getFloatFrequencyData(bins)
@@ -109,15 +116,7 @@ try {
   // Compares low and high tones in a whisper with normal speech.
   const whisper = await page.evaluate(async () => {
     const {VoiceEngine} = await import('/src/audio.ts')
-    const connect = (window.realConnect ??= AudioNode.prototype.connect)
-    let tap
-    AudioNode.prototype.connect = function (target, ...rest) {
-      if (target instanceof AudioDestinationNode) {
-        tap ??= new AnalyserNode(this.context, {fftSize: 32768, smoothingTimeConstant: 0})
-        connect.call(this, tap)
-      }
-      return connect.call(this, target, ...rest)
-    }
+    const speakers = window.tapSpeakers({fftSize: 32768, smoothingTimeConstant: 0})
     const studio = new AudioContext()
     const out = studio.createMediaStreamDestination()
     const normal = new AnalyserNode(studio, {fftSize: 32768, smoothingTimeConstant: 0})
@@ -132,7 +131,7 @@ try {
     listener.play('a', out.stream)
     listener.setWhispering('a', true)
     await new Promise(done => setTimeout(done, 1500))
-    const [before, after] = [normal, tap].map(ear => {
+    const [before, after] = [normal, speakers()].map(ear => {
       const bins = new Float32Array(ear.frequencyBinCount)
       ear.getFloatFrequencyData(bins)
       return [120, 1500].map(f => {
@@ -150,15 +149,7 @@ try {
   // Plays a short burst and times how fast the echo fades.
   const fadeTime = seconds => page.evaluate(async seconds => {
     const {VoiceEngine} = await import('/src/audio.ts')
-    const connect = (window.realConnect ??= AudioNode.prototype.connect)
-    let tap
-    AudioNode.prototype.connect = function (target, ...rest) {
-      if (target instanceof AudioDestinationNode) {
-        tap ??= new AnalyserNode(this.context, {fftSize: 4096})
-        connect.call(this, tap)
-      }
-      return connect.call(this, target, ...rest)
-    }
+    const speakers = window.tapSpeakers({fftSize: 4096})
     const listener = new VoiceEngine()
     listener.setReverb(seconds)
     const studio = new AudioContext()
@@ -176,9 +167,9 @@ try {
     const points = []
     const samples = new Float32Array(4096)
     const start = performance.now()
-    const window_ = Math.max(400, seconds * 500)
-    while (performance.now() - start < window_) {
-      tap.getFloatTimeDomainData(samples)
+    const duration = Math.max(400, seconds * 500)
+    while (performance.now() - start < duration) {
+      speakers().getFloatTimeDomainData(samples)
       const power = samples.reduce((sum, x) => sum + x * x, 0) / samples.length
       points.push([(performance.now() - start) / 1000, 10 * Math.log10(power + 1e-14)])
       await new Promise(done => setTimeout(done, 25))

@@ -1,4 +1,5 @@
 import {SPEAKING} from './audio'
+import {createButton} from './dom'
 import type {Profile} from './session'
 
 const skins = ['#8fbf4d', '#e0a03a', '#5fae93', '#d9714e', '#b9b045', '#7fa6cf']
@@ -30,19 +31,9 @@ type Row = {
 
 type Actions = {onWhisper(id: string): void; onHandOver(id: string): void}
 
-function actionButton(className: string, text: string, onClick: () => void): HTMLButtonElement {
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.className = className
-  button.textContent = text
-  button.addEventListener('click', onClick)
-  return button
-}
-
 /** One frog per person. Its throat swells while they speak. */
 export class Pond {
   private readonly rows = new Map<string, Row>()
-
   private master: string | null = null
 
   constructor(
@@ -70,9 +61,9 @@ export class Pond {
     item.append(video, name, state)
     if (isYou) item.dataset.you = ''
     else {
-      const whisper = actionButton('whisper', 'Whisper', () => this.actions.onWhisper(id))
+      const whisper = createButton('Whisper', 'whisper', () => this.actions.onWhisper(id))
       whisper.setAttribute('aria-pressed', 'false')
-      item.append(whisper, actionButton('hand-over', 'Make master', () => this.actions.onHandOver(id)))
+      item.append(whisper, createButton('Make master', 'hand-over', () => this.actions.onHandOver(id)))
     }
     this.list.append(item)
     this.rows.set(id, {item, name, state, video, profile, whispers: false})

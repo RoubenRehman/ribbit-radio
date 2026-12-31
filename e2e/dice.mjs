@@ -1,11 +1,10 @@
 // Rolling dice between separate browsers over the public relays.
 // Run `npm run build` first. Set URL to test a deployed copy instead.
-import {preview} from 'vite'
-import {allowMic, check, chromium, firefox, until} from './browsers.mjs'
+import {all, allowMic, check, chromium, firefox, openSite, pause, until} from './browsers.mjs'
 
 const shots = process.env.SHOTS
-const server = process.env.URL ? null : await preview({preview: {port: 0, host: '127.0.0.1'}, logLevel: 'error'})
-const url = process.env.URL ?? `http://127.0.0.1:${server.httpServer.address().port}/`
+const site = await openSite()
+const {url} = site
 // Without a graphics card, Chromium only does 3D when asked to.
 const flags = [allowMic, '--enable-unsafe-swiftshader']
 const browsers = await Promise.all([chromium(flags), chromium(flags), firefox()])
@@ -15,7 +14,6 @@ for (const page of pages) {
   page.on('pageerror', ({message}) => message.includes('wss://') || check(`page error: ${message}`, false))
   page.on('console', message => message.text().includes('[dice]') && check(`3D works: ${message.text()}`, false))
 }
-const pause = ms => new Promise(done => setTimeout(done, ms))
 const dice = ['D4', 'D6', 'D8', 'D10', 'D12', 'D20', 'D100']
 const roll = (page, die) => page.click(`#dice button[aria-label="Roll a ${die}"]`)
 const lastRolls = page => page.$$eval('#rolls li', all => all.map(li => li.textContent))
@@ -46,8 +44,8 @@ try {
     await page.type('#code input', code)
     await page.click('#join button')
   }
-  const met = await Promise.all(pages.map(page => until(page, `document.querySelectorAll('#pond li').length === 3 && !document.querySelector('#pond').textContent.includes('Unnamed')`)))
-  check('everyone meets', met.every(Boolean))
+  const met = await all(pages.map(page => until(page, `document.querySelectorAll('#pond li').length === 3 && !document.querySelector('#pond').textContent.includes('Unnamed')`)))
+  check('everyone meets', met)
   await pause(1500)
   const skins = await Promise.all(pages.map(skin))
   check(`everyone starts with their own skin (${skins.join(', ')})`, new Set(skins).size === 3)
@@ -73,7 +71,7 @@ try {
     if (name !== 'Ana') await shoot(`landed-${name}`)
   }
   await Promise.all([roll(ana, 'D8'), roll(bo, 'D10'), roll(cy, 'D12')])
-  await pause(4500)
+  await all(pages.map(page => until(page, `['D8', 'D10', 'D12'].every(die => [...document.querySelectorAll('#rolls li')].slice(-3).some(li => li.textContent.endsWith(die)))`)))
   const together = (await Promise.all(pages.map(lastRolls))).map(all => all.slice(-3).sort().join('; '))
   check(`rolling at the same time works (${together[0]})`, together.every(line => line === together[0]))
 
@@ -86,11 +84,10 @@ try {
       return array
     }
   }, pick)
-  // Watches from before the roll until the effects are over.
+  // Watches from before the roll until told to stop.
   const watch = page => page.evaluate(() => {
-    window.seen = {effects: 0, shook: false}
+    window.seen = {effects: 0, shook: false, stop: false}
     const canvas = document.querySelector('#effects')
-    const end = Date.now() + 6500
     const look = () => {
       const small = Object.assign(document.createElement('canvas'), {width: 100, height: 100})
       small.getContext('2d').drawImage(canvas, 0, 0, 100, 100)
@@ -98,7 +95,7 @@ try {
       window.seen.effects = Math.max(window.seen.effects, data.filter((value, i) => i % 4 === 3 && value > 10).length / 100)
       window.seen.now = data.some(value => value > 0)
       window.seen.shook ||= document.querySelector('main').getAnimations().length > 0
-      if (Date.now() < end) setTimeout(look, 60)
+      if (!window.seen.stop) setTimeout(look, 60)
     }
     look()
   })
@@ -109,8 +106,9 @@ try {
     const landed = await Promise.all(pages.map(page => until(page, `[...document.querySelectorAll('.roll-result')].some(el => el.textContent === '${pick + 1}Bo')`)))
     await pause(name === 'lightning' ? 0 : 500)
     await shoot(name)
-    await pause(6500)
-    const seen = await Promise.all(pages.map(page => page.evaluate(() => window.seen)))
+    await pause(5500)
+    const seen = await Promise.all(pages.map(page => page.evaluate(() => Object.assign(window.seen, {stop: true}))))
+    await pause(100)
     return {landed: landed.every(Boolean), seen}
   }
   const twenty = await react('D20', 19, 'confetti')
@@ -127,7 +125,7 @@ try {
   check('a skin can be picked', (await skin(ana)) === 'Molten rock')
   await ana.click('#pick-skin')
   await roll(ana, 'D20')
-  await pause(3500)
+  await all(pages.map(page => until(page, `!!document.querySelector('.roll-result')`)))
   await shoot('molten')
   await Promise.all(pages.map(page => until(page, `!document.querySelector('.roll-result')`)))
   await pause(800)
@@ -140,5 +138,5 @@ try {
   process.exitCode = 1
 } finally {
   await Promise.all(browsers.map(browser => browser.close()))
-  await server?.close()
+  await site.close()
 }

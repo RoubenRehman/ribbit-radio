@@ -1,14 +1,13 @@
 import {react} from './dice-effects'
 import {DICE, SKIN_NAMES, createRoll, freeSkin, isRoll, isSkin, totalOf, type Die, type Roll} from './dice-rules'
 import type {DiceTable} from './dice-table'
+import {$, createButton} from './dom'
 import type {Channel, Session} from './session'
 
 const SKIN_KEY = 'ribbit-radio.dice-skin'
 const RESULT_MS = 4000
 const LOG_LENGTH = 4
 const ICON_SIZE = 128
-
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
 function savedSkin(): number | null {
   const saved = Number.parseInt(localStorage.getItem(SKIN_KEY) ?? '', 10)
@@ -127,16 +126,14 @@ export class Dice {
   }
 
   private createDieButton(die: Die): HTMLButtonElement {
-    const {button, icon} = createIconButton(die.toUpperCase())
+    const {button, icon} = createIconButton(die.toUpperCase(), () => this.roll(die))
     button.setAttribute('aria-label', `Roll a ${die.toUpperCase()}`)
-    button.addEventListener('click', () => this.roll(die))
     this.dieIcons.set(die, icon)
     return button
   }
 
   private createSkinButton(name: string, skin: number): HTMLButtonElement {
-    const {button, icon} = createIconButton(name)
-    button.addEventListener('click', () => {
+    const {button, icon} = createIconButton(name, () => {
       localStorage.setItem(SKIN_KEY, String(skin))
       this.room.setSkin(skin)
     })
@@ -145,11 +142,10 @@ export class Dice {
   }
 }
 
-function createIconButton(text: string): {button: HTMLButtonElement; icon: HTMLCanvasElement} {
-  const button = document.createElement('button')
-  button.type = 'button'
+function createIconButton(text: string, onClick: () => void): {button: HTMLButtonElement; icon: HTMLCanvasElement} {
+  const button = createButton(text, '', onClick)
   const icon = Object.assign(document.createElement('canvas'), {width: ICON_SIZE, height: ICON_SIZE})
   icon.setAttribute('aria-hidden', 'true')
-  button.append(icon, text)
+  button.prepend(icon)
   return {button, icon}
 }
