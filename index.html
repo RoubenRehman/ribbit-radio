@@ -45,6 +45,7 @@
         <ul id="pond" aria-label="People in this session"></ul>
 
         <div class="controls">
+          <button id="god" type="button" aria-pressed="false" hidden>Voice of God</button>
           <button id="mute" class="primary" type="button">Mute</button>
           <div class="mic">
             <label for="mic">Microphone</label>
@@ -53,6 +54,17 @@
           <button id="leave" type="button">Leave</button>
         </div>
       </section>
+
+      <dialog id="hand-over" aria-labelledby="hand-over-title">
+        <form method="dialog">
+          <h2 id="hand-over-title"></h2>
+          <p>They get Voice of God and you lose it. Only they can give it back.</p>
+          <div class="row">
+            <button value="cancel" autofocus>Cancel</button>
+            <button value="confirm" class="primary">Yes, hand over</button>
+          </div>
+        </form>
+      </dialog>
     </main>
   </body>
 </html>

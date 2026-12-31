@@ -4,8 +4,9 @@ import '@fontsource/alegreya-sans/latin-700.css'
 import './style.css'
 import {VoiceEngine, describeMicError} from './audio'
 import {deriveRoomKeys, generateCode, parseCode} from './code'
+import {masterOf} from './master'
 import {Pond} from './pond'
-import {joinSession, type Profile, type Session} from './session'
+import {joinSession, type Channel, type Profile, type Session} from './session'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
@@ -21,13 +22,32 @@ const notices = $('notices')
 const roomStatus = $('room-status')
 const copyButton = $<HTMLButtonElement>('copy')
 const muteButton = $<HTMLButtonElement>('mute')
+const godButton = $<HTMLButtonElement>('god')
+const handOverDialog = $<HTMLDialogElement>('hand-over')
 const micSelect = $<HTMLSelectElement>('mic')
 
 const YOU = 'you'
 const NAME_KEY = 'ribbit-radio.name'
-const pond = new Pond($<HTMLUListElement>('pond'))
+const GOD_SILENCE_MS = 5000
+/** How long someone who joined by code waits for others before assuming they are first. */
+const ALONE_MS = 6000
+const pond = new Pond($<HTMLUListElement>('pond'), askHandOver)
 
-type Call = {code: string; voice: VoiceEngine; session: Session; profile: Profile}
+type Call = {
+  code: string
+  voice: VoiceEngine
+  session: Session
+  profile: Profile
+  /** Empty until the session knows it. */
+  myId: string
+  others: Map<string, Profile>
+  master: string | null
+  /** False while we may simply not have met the others yet. */
+  settled: boolean
+  latestTerm: number
+  handOver: Channel<{term: number}>
+  lastSpoke: number
+}
 let call: Call | null = null
 let entering = false
 
@@ -61,7 +81,51 @@ function showEntering(active: boolean): void {
   lobbyStatus.textContent = active ? 'Joining. Your browser may ask to use the microphone.' : ''
 }
 
-async function enter(code: string): Promise<void> {
+// Kept per tab, so a master who reloads the page or drops out gets the role back.
+const termKey = (code: string) => `ribbit-radio.term.${code}`
+
+function publish(change: Partial<Profile>): void {
+  if (!call) return
+  call.profile = {...call.profile, ...change}
+  call.session.setProfile(call.profile)
+  pond.update(YOU, call.profile)
+  if (change.term !== undefined) sessionStorage.setItem(termKey(call.code), String(change.term))
+  refreshMaster()
+}
+
+function refreshMaster(): void {
+  if (!call?.myId) return
+  const {myId, others, profile, voice} = call
+  const master = call.settled ? masterOf([...others, [myId, profile]]) : null
+  const isMe = master === myId
+  call.master = master
+  if (!isMe && profile.god) return publish({god: false})
+
+  const god = master !== null && (isMe ? profile : others.get(master)!).god
+  voice.setSpotlight(god ? master : null)
+  pond.setMaster(isMe ? YOU : master, god)
+  roomView.classList.toggle('am-master', isMe)
+  godButton.hidden = !isMe
+  godButton.setAttribute('aria-pressed', String(god))
+  const candidate = handOverDialog.dataset.to
+  if (handOverDialog.open && !(isMe && candidate && others.has(candidate))) handOverDialog.close('cancel')
+}
+
+function askHandOver(id: string): void {
+  handOverDialog.dataset.to = id
+  handOverDialog.returnValue = 'cancel'
+  $('hand-over-title').textContent = `Make ${pond.nameOf(id)} the room master?`
+  handOverDialog.showModal()
+}
+
+/** Ends Voice of God once the master has been quiet for a while. */
+function watchSilence(): void {
+  if (!call?.profile.god) return
+  if (call.voice.isSpeaking) call.lastSpoke = Date.now()
+  else if (Date.now() - call.lastSpoke >= GOD_SILENCE_MS) publish({god: false})
+}
+
+async function enter(code: string, isNew: boolean): Promise<void> {
   if (entering || call) return
   lobbyError.textContent = ''
   showEntering(true)
@@ -75,7 +139,9 @@ async function enter(code: string): Promise<void> {
         throw new Error(describeMicError(error), {cause: error})
       })
     ])
-    const profile: Profile = {name: nameInput.value.trim(), muted: false}
+    const term = isNew ? 1 : Number(sessionStorage.getItem(termKey(code))) || 0
+    const profile: Profile = {name: nameInput.value.trim(), muted: false, god: false, term, joinedAt: Date.now()}
+    sessionStorage.setItem(termKey(code), String(term))
     showRoom(code, profile)
     const blocked = new Set<string>()
     const updateBlocked = () =>
@@ -97,9 +163,18 @@ async function enter(code: string): Promise<void> {
       onLeave(id) {
         pond.remove(id)
         voice.remove(id)
+        call?.others.delete(id)
         updateStatus()
+        refreshMaster()
       },
-      onProfile: (id, next) => pond.update(id, next),
+      onProfile(id, next) {
+        pond.update(id, next)
+        if (!call || !pond.ids.includes(id)) return
+        call.others.set(id, next)
+        call.latestTerm = Math.max(call.latestTerm, next.term)
+        call.settled = true
+        refreshMaster()
+      },
       onVoice: (id, stream) => voice.play(id, stream),
       onBlocked(id) {
         blocked.add(id)
@@ -108,7 +183,32 @@ async function enter(code: string): Promise<void> {
       onProblem: message => setNotice('problem', message)
     })
     voice.onMicLost = () => setNotice('mic', 'Your microphone disconnected. Pick another one below.')
-    call = {code, voice, session, profile}
+    const handOver = session.channel<{term: number}>('hand-over')
+    handOver.onMessage(({term}, from) => {
+      if (!call || from !== call.master || !Number.isSafeInteger(term) || term <= call.profile.term) return
+      call.latestTerm = Math.max(call.latestTerm, term)
+      publish({term})
+    })
+    const joined: Call = {
+      code,
+      voice,
+      session,
+      profile,
+      handOver,
+      myId: '',
+      others: new Map(),
+      master: null,
+      settled: isNew,
+      latestTerm: term,
+      lastSpoke: 0
+    }
+    call = joined
+    joined.myId = await session.myId
+    refreshMaster()
+    setTimeout(() => {
+      joined.settled = true
+      if (call === joined) refreshMaster()
+    }, ALONE_MS)
     await listMics()
     requestAnimationFrame(animate)
   } catch (error) {
@@ -129,6 +229,7 @@ function showRoom(code: string, profile: Profile): void {
   showMuted(false)
   pond.clear()
   pond.add(YOU, profile, true)
+  godButton.hidden = true
   updateStatus()
   lobby.hidden = true
   roomView.hidden = false
@@ -171,12 +272,12 @@ function animate(): void {
   requestAnimationFrame(animate)
 }
 
-createButton.addEventListener('click', () => void enter(generateCode()))
+createButton.addEventListener('click', () => void enter(generateCode(), true))
 
 joinForm.addEventListener('submit', event => {
   event.preventDefault()
   const parsed = parseCode(codeInput.value)
-  if (parsed.ok) void enter(parsed.code)
+  if (parsed.ok) void enter(parsed.code, false)
   else lobbyError.textContent = parsed.reason
 })
 
@@ -196,13 +297,31 @@ copyButton.addEventListener('click', async () => {
 
 muteButton.addEventListener('click', () => {
   if (!call) return
-  call.profile = {...call.profile, muted: !call.profile.muted}
-  const {voice, session, profile} = call
-  voice.setMuted(profile.muted)
-  session.setProfile(profile)
-  pond.update(YOU, profile)
-  showMuted(profile.muted)
+  const muted = !call.profile.muted
+  call.voice.setMuted(muted)
+  publish({muted})
+  showMuted(muted)
 })
+
+godButton.addEventListener('click', () => {
+  if (!call) return
+  call.lastSpoke = Date.now()
+  publish({god: !call.profile.god})
+})
+
+handOverDialog.addEventListener('close', async () => {
+  const to = handOverDialog.dataset.to
+  if (handOverDialog.returnValue !== 'confirm' || !to || !call || call.master !== call.myId) return
+  try {
+    await call.handOver.send({term: call.latestTerm + 1}, [to])
+    setNotice('hand-over', null)
+  } catch (error) {
+    console.warn('[hand-over]', error)
+    setNotice('hand-over', 'Handing over didn’t work, so you are still the room master. Try again.')
+  }
+})
+
+setInterval(watchSilence, 250)
 
 micSelect.addEventListener('change', async () => {
   if (!call) return

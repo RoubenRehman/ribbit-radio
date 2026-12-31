@@ -8,7 +8,7 @@
     "preview": "vite preview",
     "lan": "npm run build && vite preview --mode lan --host 0.0.0.0 --port 4173 --strictPort",
     "test": "vitest run",
-    "e2e": "node e2e/audience.mjs && node e2e/call.mjs"
+    "e2e": "node e2e/audio.mjs && node e2e/call.mjs"
   },
   "dependencies": {
     "@fontsource/alegreya-sans": "^6.0.2",

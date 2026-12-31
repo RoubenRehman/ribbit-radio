@@ -1,12 +1,18 @@
 import {joinRoom, type RoomError} from 'trystero'
 import type {RoomKeys} from './code'
+import type {Claim} from './master'
 
 // The only file that knows about Trystero.
 
 const APP_ID = 'ribbit.frogpond.top'
 export const MAX_NAME = 24
 
-export type Profile = {name: string; muted: boolean}
+export type Profile = Claim & {
+  name: string
+  muted: boolean
+  /** Voice of God is on. Only counts while this person is the master. */
+  god: boolean
+}
 
 export type SessionEvents = {
   onJoin(id: string): void
@@ -27,6 +33,7 @@ export type Channel<T> = {
 }
 
 export type Session = {
+  myId: Promise<string>
   setProfile(profile: Profile): void
   sendVoice(to: string, stream: MediaStream): Promise<void>
   channel<T extends Json>(name: string): Channel<T>
@@ -35,7 +42,15 @@ export type Session = {
 
 const isProfile = (value: unknown): value is Profile => {
   const p = value as Profile | null
-  return typeof p?.name === 'string' && p.name.length <= MAX_NAME && typeof p.muted === 'boolean'
+  return (
+    typeof p?.name === 'string' &&
+    p.name.length <= MAX_NAME &&
+    typeof p.muted === 'boolean' &&
+    typeof p.god === 'boolean' &&
+    Number.isSafeInteger(p.term) &&
+    p.term >= 0 &&
+    Number.isFinite(p.joinedAt)
+  )
 }
 
 export function joinSession(keys: RoomKeys, profile: Profile, events: SessionEvents): Session {
@@ -97,6 +112,7 @@ export function joinSession(keys: RoomKeys, profile: Profile, events: SessionEve
   })
 
   return {
+    myId,
     setProfile: next => void profiles.set(next).catch(report),
     async sendVoice(to, stream) {
       const other = peer(to)

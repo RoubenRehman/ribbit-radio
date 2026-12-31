@@ -7,6 +7,7 @@
   --reed: #bcd0b4;
   --moss: #a9cf62;
   --clay: #ffb08f;
+  --gold: #f2c14e;
   font: 400 1.125rem/1.45 'Alegreya Sans', sans-serif;
   background: var(--deep);
   color: var(--cream);
@@ -87,6 +88,32 @@ label { display: block; margin-bottom: 0.3rem; }
 .speaking .name { color: var(--moss); }
 .state { min-height: 1.45em; color: var(--clay); }
 
+#pond li { transition: opacity 0.25s; }
+#pond svg { transition: transform 0.25s; transform-origin: 50% 85%; }
+.crown { display: none; fill: var(--gold); }
+.master .crown { display: block; }
+.master .state { color: var(--gold); }
+.god svg { transform: scale(1.18); }
+.god .pad { fill: var(--gold); }
+.dimmed { opacity: 0.45; }
+.hand-over { display: none; min-height: 2.25rem; padding: 0.2rem 0.6rem; font-size: 0.9rem; }
+.am-master .hand-over { display: block; }
+.am-master .dimmed { opacity: 1; }
+.am-master .dimmed svg { opacity: 0.45; }
+#god[aria-pressed='true'] { background: var(--gold); border-color: var(--gold); color: var(--deep); }
+
+dialog {
+  max-width: 26rem;
+  padding: 1.5rem;
+  border: 1px solid var(--shallow);
+  border-radius: 8px;
+  background: var(--deep);
+  color: inherit;
+}
+dialog::backdrop { background: rgb(6 20 18 / 0.7); }
+dialog h2 { margin: 0 0 0.5rem; font-size: 1.4rem; line-height: 1.2; overflow-wrap: anywhere; }
+dialog .row { justify-content: flex-end; margin-top: 1.5rem; }
+
 .controls {
   position: sticky;
   bottom: 0;
@@ -105,4 +132,8 @@ label { display: block; margin-bottom: 0.3rem; }
   .controls { flex-wrap: wrap; }
   .mic { order: -1; flex-basis: 100%; }
   .controls button { flex: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #pond li, #pond svg { transition: none; }
 }
