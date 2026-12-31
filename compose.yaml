@@ -1,0 +1,19 @@
+services:
+  ribbit-radio:
+    image: ribbit-radio:0.1.0
+    pull_policy: never # built on the host, not in a registry
+    container_name: ribbit-radio
+    restart: unless-stopped
+    networks: [frontend]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=frontend
+      - traefik.http.routers.ribbit-sec.rule=Host(`ribbit.frogpond.top`)
+      - traefik.http.routers.ribbit-sec.entrypoints=websecure
+      - traefik.http.routers.ribbit-sec.tls=true
+      - traefik.http.routers.ribbit-sec.tls.certresolver=cloudflare
+      - traefik.http.services.ribbit-sec.loadbalancer.server.port=80
+
+networks:
+  frontend:
+    external: true
