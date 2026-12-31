@@ -1,3 +1,4 @@
+import {react} from './dice-effects'
 import {DICE, SKIN_NAMES, createRoll, freeSkin, isRoll, isSkin, totalOf, type Die, type Roll} from './dice-rules'
 import type {DiceTable} from './dice-table'
 import type {Channel, Session} from './session'
@@ -83,7 +84,8 @@ export class Dice {
 
   private show(roll: Roll, name: string): void {
     const total = totalOf(roll)
-    const announce = () => {
+    const announce = (x = innerWidth / 2, y = innerHeight / 2) => {
+      react(roll, x, y)
       const line = document.createElement('li')
       const number = document.createElement('strong')
       number.textContent = String(total)
@@ -94,7 +96,7 @@ export class Dice {
     if (!this.table) return announce()
     try {
       this.table.throw(roll, (x, y) => {
-        announce()
+        announce(x, y)
         this.showResult(name, total, x, y)
       })
     } catch (error) {

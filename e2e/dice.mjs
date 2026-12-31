@@ -38,7 +38,7 @@ try {
   await Promise.all(pages.map(page => page.goto(url)))
   await Promise.all([[ana, 'Ana'], [bo, 'Bo'], [cy, 'Cy']].map(([page, name]) => page.type('#name', name)))
   // The same starting skin for everyone, but nobody has picked one: they must sort it out.
-  await Promise.all(pages.map(page => page.evaluate(() => { Math.random = () => 0.35 })))
+  await Promise.all(pages.map(page => page.evaluate(() => { window.realMath = Math.random; Math.random = () => 0.35 })))
   await ana.click('#create')
   await ana.waitForSelector('#room:not([hidden])')
   const code = await ana.$eval('#room-code', el => el.textContent)
@@ -51,6 +51,8 @@ try {
   await pause(1500)
   const skins = await Promise.all(pages.map(skin))
   check(`everyone starts with their own skin (${skins.join(', ')})`, new Set(skins).size === 3)
+
+  await Promise.all(pages.map(page => page.evaluate(() => { Math.random = window.realMath })))
 
   for (const die of dice) {
     await roll(ana, die)
@@ -74,6 +76,50 @@ try {
   await pause(4500)
   const together = (await Promise.all(pages.map(lastRolls))).map(all => all.slice(-3).sort().join('; '))
   check(`rolling at the same time works (${together[0]})`, together.every(line => line === together[0]))
+
+  // Decides what Bo rolls, and leaves all other random numbers alone.
+  const rig = pick => bo.evaluate(pick => {
+    window.realRandom ??= crypto.getRandomValues.bind(crypto)
+    crypto.getRandomValues = array => {
+      window.realRandom(array)
+      if (array instanceof Uint32Array && array.length === 3) array[0] = pick
+      return array
+    }
+  }, pick)
+  // Watches from before the roll until the effects are over.
+  const watch = page => page.evaluate(() => {
+    window.seen = {effects: 0, shook: false}
+    const canvas = document.querySelector('#effects')
+    const end = Date.now() + 6500
+    const look = () => {
+      const small = Object.assign(document.createElement('canvas'), {width: 100, height: 100})
+      small.getContext('2d').drawImage(canvas, 0, 0, 100, 100)
+      const {data} = small.getContext('2d').getImageData(0, 0, 100, 100)
+      window.seen.effects = Math.max(window.seen.effects, data.filter((value, i) => i % 4 === 3 && value > 10).length / 100)
+      window.seen.now = data.some(value => value > 0)
+      window.seen.shook ||= document.querySelector('main').getAnimations().length > 0
+      if (Date.now() < end) setTimeout(look, 60)
+    }
+    look()
+  })
+  const react = async (die, pick, name) => {
+    await rig(pick)
+    await Promise.all(pages.map(watch))
+    await roll(bo, die)
+    const landed = await Promise.all(pages.map(page => until(page, `[...document.querySelectorAll('.roll-result')].some(el => el.textContent === '${pick + 1}Bo')`)))
+    await pause(name === 'lightning' ? 0 : 500)
+    await shoot(name)
+    await pause(6500)
+    const seen = await Promise.all(pages.map(page => page.evaluate(() => window.seen)))
+    return {landed: landed.every(Boolean), seen}
+  }
+  const twenty = await react('D20', 19, 'confetti')
+  check('a 20 brings confetti for everyone, without shaking', twenty.landed && twenty.seen.every(s => s.effects > 1 && !s.shook))
+  const one = await react('D20', 0, 'lightning')
+  check('a 1 brings lightning and shakes the screen for everyone', one.landed && one.seen.every(s => s.effects > 50 && s.shook))
+  check('the effects clear away', [...twenty.seen, ...one.seen].every(s => !s.now))
+  const plain = await react('D6', 0, 'plain')
+  check('a 1 on another die does nothing special', plain.landed && plain.seen.every(s => s.effects === 0 && !s.shook))
 
   await ana.click('#pick-skin')
   if (shots) await ana.screenshot({path: `${shots}/skins.png`})
