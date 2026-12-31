@@ -5,6 +5,7 @@ import './style.css'
 import {VoiceEngine, describeMicError} from './audio'
 import {describeCameraError, openCamera} from './camera'
 import {deriveRoomKeys, generateCode, parseCode, splitCode} from './code'
+import {Dice, firstSkin} from './dice'
 import {masterOf} from './master'
 import {Music} from './music'
 import {Pond} from './pond'
@@ -59,6 +60,7 @@ type Call = {
   whisperTo: string | null
   whispers: Channel<{on: boolean}>
   music: Music | null
+  dice: Dice | null
 }
 let call: Call | null = null
 let entering = false
@@ -124,6 +126,16 @@ function refreshMaster(): void {
   const candidate = handOverDialog.dataset.to
   call.music?.refresh()
   if (handOverDialog.open && !(isMe && candidate && others.has(candidate))) handOverDialog.close('cancel')
+}
+
+/** Everyone starts with their own dice. When two match, whoever joined later changes. */
+function avoidSameSkin(): void {
+  if (!call?.myId) return
+  const {myId, others, profile, dice} = call
+  const isLater = ([id, other]: [string, Profile]) =>
+    profile.joinedAt === other.joinedAt ? myId > id : profile.joinedAt > other.joinedAt
+  if (![...others].some(other => other[1].skin === profile.skin && isLater(other))) return
+  dice?.avoid([...others.values()].map(({skin}) => skin))
 }
 
 function askHandOver(id: string): void {
@@ -237,6 +249,7 @@ async function enter(code: string, isNew: boolean): Promise<void> {
       god: false,
       reverb: reverbSlider.valueAsNumber,
       video: false,
+      skin: firstSkin(),
       term,
       joinedAt: Date.now()
     }
@@ -279,6 +292,7 @@ async function enter(code: string, isNew: boolean): Promise<void> {
         call.latestTerm = Math.max(call.latestTerm, next.term)
         call.settled = true
         refreshMaster()
+        avoidSameSkin()
       },
       onVoice: (id, stream) => voice.play(id, stream),
       onVideo: (id, stream) => pond.setVideo(id, stream),
@@ -315,7 +329,8 @@ async function enter(code: string, isNew: boolean): Promise<void> {
       camera: null,
       whisperTo: null,
       whispers,
-      music: null
+      music: null,
+      dice: null
     }
     call = joined
     joined.music = new Music({
@@ -326,8 +341,19 @@ async function enter(code: string, isNew: boolean): Promise<void> {
       isHere: id => joined.others.has(id),
       notify: setNotice
     })
+    joined.dice = new Dice({
+      session,
+      skin: () => joined.profile.skin,
+      setSkin(skin) {
+        publish({skin})
+        joined.dice?.refresh()
+      },
+      myName: () => pond.nameOf(YOU),
+      nameOf: id => pond.nameOf(id)
+    })
     joined.myId = await session.myId
     refreshMaster()
+    avoidSameSkin()
     setTimeout(() => {
       joined.settled = true
       if (call === joined) refreshMaster()

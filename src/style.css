@@ -185,6 +185,44 @@ dialog .row { justify-content: flex-end; margin-top: 1.5rem; }
 #master-controls output { min-width: 3rem; text-align: right; font-variant-numeric: tabular-nums; }
 #mute { min-width: 6.5rem; }
 
+#dice-bar { flex-basis: 100%; display: flex; align-items: center; gap: 0.75rem; }
+#dice { display: flex; flex: 1; gap: 0.25rem; max-width: 34rem; }
+#dice button, #skins button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.25rem;
+  border-color: transparent;
+  background: none;
+  font-size: 0.9rem;
+  line-height: 1.2;
+}
+#dice button { flex: 1; min-width: 0; }
+#dice canvas { width: 100%; max-width: 3.25rem; }
+#dice button:hover, #skins button:hover { background: var(--water); }
+#skins { flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); gap: 0.25rem; }
+#skins button { white-space: normal; }
+#skins canvas { width: 4rem; }
+#skins [aria-pressed='true'] { border-color: var(--moss); background: var(--water); }
+#rolls { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin: 0; padding: 0; list-style: none; color: var(--reed); }
+#rolls:empty { display: none; }
+#rolls li:last-child { color: var(--cream); }
+
+/* Dice roll over everything, and clicks go through them. */
+#dice-table, #roll-results { position: fixed; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; }
+.roll-result {
+  position: absolute;
+  max-width: 14rem;
+  padding: 0.25rem 0.8rem 0.4rem;
+  border-radius: 8px;
+  background: var(--cream);
+  color: var(--deep);
+  text-align: center;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.roll-result strong { display: block; font-size: 2.25rem; line-height: 1; }
+
 @media (max-width: 30rem) {
   #tracks li { flex-wrap: wrap; }
   #tracks .title { flex-basis: calc(100% - 7rem); }
@@ -194,6 +232,19 @@ dialog .row { justify-content: flex-end; margin-top: 1.5rem; }
   #pond li button { padding-inline: 0.3rem; font-size: 0.85rem; }
   .mic { order: -1; flex-basis: 100%; }
   .controls > button { flex: 1; }
+  #dice-bar { flex-wrap: wrap; gap: 0.25rem; }
+  #dice { flex-basis: 100%; gap: 0; }
+  #dice button { padding-inline: 0; }
+  #pick-skin { flex: 1; min-height: 2.25rem; padding-block: 0.2rem; }
+  #skins { grid-template-columns: repeat(5, 1fr); }
+  #skins button { font-size: 0.8rem; }
+  #skins canvas { width: 3rem; }
+  #rolls li:not(:last-child) { display: none; }
+}
+
+/* Too little height for the controls to stay in view. */
+@media (max-height: 34rem) {
+  .controls { position: static; }
 }
 
 @media (prefers-reduced-motion: reduce) {

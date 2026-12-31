@@ -1,5 +1,6 @@
 import {joinRoom, type RoomError} from 'trystero'
 import type {RoomKeys} from './code'
+import {isSkin} from './dice-rules'
 import type {Claim} from './master'
 
 // The only file that knows about Trystero.
@@ -15,6 +16,8 @@ export type Profile = Claim & {
   /** Seconds the Voice of God echo takes to fade by 60 dB (T60). */
   reverb: number
   video: boolean
+  /** Which dice they roll. An index into SKIN_NAMES. */
+  skin: number
 }
 
 export const MAX_REVERB = 5
@@ -69,6 +72,7 @@ const isProfile = (value: unknown): value is Profile => {
     typeof p.muted === 'boolean' &&
     typeof p.god === 'boolean' &&
     typeof p.video === 'boolean' &&
+    isSkin(p.skin) &&
     typeof p.reverb === 'number' &&
     p.reverb >= 0 &&
     p.reverb <= MAX_REVERB &&

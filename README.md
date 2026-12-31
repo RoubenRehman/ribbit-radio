@@ -16,6 +16,9 @@ files, and the voices travel directly between browsers.
   listener's browser mixes for itself. Loudness and dimming are constants in `src/audio.ts`.
 - `src/music.ts` keeps the shared YouTube list and everyone's players in step. The master's player sets
   the pace, and the others correct themselves when they drift. `src/youtube.ts` talks to YouTube.
+- `src/dice.ts` is the dice bar. The roller's browser picks the number and sends it with a random seed.
+  `src/dice-physics.ts` then works out the throw for each window, and puts the agreed number on the side
+  that ends up on top. `src/dice-table.ts` draws it with three.js, and `src/dice-skins.ts` has the skins.
 - `src/pond.ts` and `src/main.ts` are the page.
 
 ## Good to know
@@ -47,5 +50,5 @@ Pushing to `main` tests, builds and deploys the site.
 
 ## Self-hosting behind Traefik
 
-`npm run build`, then `docker build -t ribbit-radio:0.4.2 .` on the host and `docker compose up -d`.
+`npm run build`, then `docker build -t ribbit-radio:0.5.0 .` on the host and `docker compose up -d`.
 `compose.yaml` expects a Traefik network called `frontend` and a certificate resolver called `cloudflare`.

@@ -77,6 +77,12 @@
 
         <div class="controls">
           <p id="whisper-status" role="status"></p>
+          <ul id="rolls" role="log" aria-label="Dice rolls"></ul>
+          <div id="skins" role="group" aria-label="Dice skins" hidden></div>
+          <div id="dice-bar">
+            <div id="dice" role="group" aria-label="Dice"></div>
+            <button id="pick-skin" type="button" aria-expanded="false" aria-controls="skins">Dice skin</button>
+          </div>
           <div id="master-controls" hidden>
             <button id="god" type="button" aria-pressed="false">Voice of God</button>
             <label for="reverb">Reverb</label>
@@ -104,5 +110,7 @@
         </form>
       </dialog>
     </main>
+    <canvas id="dice-table" aria-hidden="true"></canvas>
+    <div id="roll-results" aria-hidden="true"></div>
   </body>
 </html>
