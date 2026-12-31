@@ -30,7 +30,7 @@ try {
   await noMic.click('#create')
   check('blocked mic is explained', await until(noMic, `document.querySelector('#lobby-error').textContent.includes('blocking the microphone')`))
 
-  await bo.type('#code', 'grumpy-owlbaer-hoards-turnips')
+  await bo.type('#code input', 'grumpy-owlbaer-hoards-turnips')
   await bo.click('#join button')
   check('misspelled word is rejected', await until(bo, `document.querySelector('#lobby-error').textContent.includes('owlbaer')`))
   if (shots) await bo.screenshot({path: `${shots}/lobby.png`})
@@ -43,8 +43,8 @@ try {
   check('creator is told they are alone', await until(ana, `document.querySelector('#room-status').textContent.includes('Nobody else')`))
 
   const started = Date.now()
-  await bo.$eval('#code', el => (el.value = ''))
-  await bo.type('#code', code.replaceAll('-', ' '))
+  await bo.$$eval('#code input', boxes => boxes.forEach(box => (box.value = '')))
+  await bo.type('#code input', code.replaceAll('-', ' '))
   await bo.type('#name', 'Bo')
   await cy.goto(`${url}#${code}`)
   await cy.reload()

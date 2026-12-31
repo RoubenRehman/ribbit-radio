@@ -45,10 +45,37 @@ try {
   await ana.waitForSelector('#room:not([hidden])')
   const code = await ana.$eval('#room-code', el => el.textContent)
 
-  await bo.type('#code', code.replaceAll('-', ' '))
-  check('spaces turn into dashes', (await bo.$eval('#code', el => el.value)) === code)
-  await cy.type('#code', code)
-  check('typed dashes still work', (await cy.$eval('#code', el => el.value)) === code)
+  const boxes = page => page.$$eval('#code input', all => all.map(box => box.value).join('-'))
+  const clear = page => page.$$eval('#code input', all => all.forEach(box => (box.value = '')))
+  const paste = (page, box, text) => page.evaluate((box, text) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', text)
+    document.querySelectorAll('#code input')[box].dispatchEvent(new ClipboardEvent('paste', {clipboardData, bubbles: true, cancelable: true}))
+  }, box, text)
+
+  for (const [page, key] of [[bo, 'Tab'], [cy, 'Tab'], [bo, 'Space'], [bo, '-']]) {
+    await clear(page)
+    await page.focus('#code input')
+    for (const [i, word] of code.split('-').entries()) {
+      if (i) await page.keyboard.press(key)
+      await page.keyboard.type(word)
+    }
+    check(`${key} moves to the next box`, (await boxes(page)) === code)
+  }
+  for (const box of [0, 1, 2, 3]) {
+    for (const text of [code, `${url}#${code}`]) {
+      await clear(bo)
+      await bo.$eval(`#code input:nth-of-type(${box + 1})`, el => (el.value = 'leftover'))
+      await paste(bo, box, text)
+      check(`pasting a ${text === code ? 'code' : 'link'} into box ${box + 1} fills all four`, (await boxes(bo)) === code)
+    }
+  }
+  if (shots) {
+    await bo.screenshot({path: `${shots}/lobby.png`})
+    await bo.setViewport({width: 375, height: 740})
+    await bo.screenshot({path: `${shots}/lobby-phone.png`})
+    await bo.setViewport({width: 800, height: 600})
+  }
   await Promise.all([bo, cy].map(page => page.click('#join button')))
   const everyone = [[ana, 'Bo'], [ana, 'Cy'], [bo, 'Ana'], [bo, 'Cy'], [cy, 'Ana'], [cy, 'Bo']]
   check('everyone hears everyone', await all(everyone.map(([page, name]) => hears(page, name))))

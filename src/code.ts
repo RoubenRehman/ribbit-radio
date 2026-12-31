@@ -12,19 +12,13 @@ export function generateCode(): string {
   return lists.map((list, i) => list[picks[i]! % list.length]).join('-')
 }
 
-function split(input: string): string[] {
-  return input.toLowerCase().split(/[^a-z]+/).filter(Boolean)
-}
-
-/** Puts in the dashes while someone types: a space, or anything else between words, becomes one. */
-export function formatCode(input: string): string {
-  const words = split(input).slice(0, lists.length)
-  const startsNextWord = /[^a-z]$/i.test(input) && words.length > 0 && words.length < lists.length
-  return words.join('-') + (startsNextWord ? '-' : '')
+/** The words of a code, however they are separated. Also takes a whole session link. */
+export function splitCode(input: string): string[] {
+  return input.slice(input.lastIndexOf('#') + 1).toLowerCase().split(/[^a-z]+/).filter(Boolean)
 }
 
 export function parseCode(input: string): ParsedCode {
-  const words = split(input)
+  const words = splitCode(input)
   if (words.length === 0) return {ok: false, reason: 'Enter a session code first.'}
 
   for (const [i, word] of words.slice(0, lists.length).entries()) {

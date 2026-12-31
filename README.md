@@ -43,5 +43,5 @@ Pushing to `main` tests, builds and deploys the site.
 
 ## Self-hosting behind Traefik
 
-`npm run build`, then `docker build -t ribbit-radio:0.3.0 .` on the host and `docker compose up -d`.
+`npm run build`, then `docker build -t ribbit-radio:0.3.1 .` on the host and `docker compose up -d`.
 `compose.yaml` expects a Traefik network called `frontend` and a certificate resolver called `cloudflare`.

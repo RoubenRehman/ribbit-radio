@@ -56,10 +56,14 @@ label { display: block; margin-bottom: 0.3rem; }
 main:has(> #room:not([hidden])) { max-width: 78rem; padding-top: 1.25rem; }
 main:has(> #room:not([hidden])) h1 { margin-bottom: 0.5rem; font-size: 2rem; }
 
-#lobby { max-width: 30rem; }
+#lobby { max-width: 34rem; }
 .intro { margin-bottom: 2rem; color: var(--reed); }
 #create { width: 100%; margin: 1rem 0 2rem; }
 .row { display: flex; gap: 0.5rem; }
+#code-label { margin-bottom: 0.3rem; }
+#code { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr auto 1fr; align-items: center; gap: 0.4rem; }
+#code input { padding-inline: 0.5rem; text-transform: lowercase; }
+#join button { width: 100%; margin-top: 0.75rem; }
 #lobby-status:not(:empty), #lobby-error:not(:empty) { margin-top: 1rem; }
 
 .code { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; margin-bottom: 1rem; }
@@ -162,6 +166,7 @@ dialog .row { justify-content: flex-end; margin-top: 1.5rem; }
 #mute { min-width: 6.5rem; }
 
 @media (max-width: 30rem) {
+  #code { grid-template-columns: 1fr auto 1fr auto; }
   #pond { grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr)); gap: 1rem; }
   #pond li button { padding-inline: 0.3rem; font-size: 0.85rem; }
   .mic { order: -1; flex-basis: 100%; }

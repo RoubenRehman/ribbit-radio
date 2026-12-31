@@ -22,12 +22,21 @@
         <button id="create" class="primary" type="button">New session</button>
 
         <form id="join" novalidate>
-          <label for="code">Have a code?</label>
-          <div class="row">
-            <input id="code" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
-              placeholder="grumpy-owlbear-hoards-turnips" aria-describedby="lobby-error" />
-            <button type="submit">Join</button>
+          <p id="code-label">Have a code?</p>
+          <div id="code" role="group" aria-labelledby="code-label">
+            <input aria-label="Word 1 of 4" placeholder="grumpy" autocomplete="off" autocapitalize="none"
+              autocorrect="off" spellcheck="false" aria-describedby="lobby-error" />
+            <span aria-hidden="true">-</span>
+            <input aria-label="Word 2 of 4" placeholder="owlbear" autocomplete="off" autocapitalize="none"
+              autocorrect="off" spellcheck="false" aria-describedby="lobby-error" />
+            <span aria-hidden="true">-</span>
+            <input aria-label="Word 3 of 4" placeholder="hoards" autocomplete="off" autocapitalize="none"
+              autocorrect="off" spellcheck="false" aria-describedby="lobby-error" />
+            <span aria-hidden="true">-</span>
+            <input aria-label="Word 4 of 4" placeholder="turnips" autocomplete="off" autocapitalize="none"
+              autocorrect="off" spellcheck="false" aria-describedby="lobby-error" />
           </div>
+          <button type="submit">Join</button>
         </form>
 
         <p id="lobby-status" role="status"></p>
